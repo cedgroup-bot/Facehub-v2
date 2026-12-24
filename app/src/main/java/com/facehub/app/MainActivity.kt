@@ -52,7 +52,7 @@ private fun FacehubApp() {
         when {
             checking -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             !FacehubBackend.isConfigured -> CenterMessage("Supabase is not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY to local.properties, then rebuild.")
-            !signedIn -> AuthScreen { signedIn = true }
+            !signedIn -> FacehubAuthScreen { signedIn = true }
             else -> MainSocialApp { signedIn = false }
         }
     }
