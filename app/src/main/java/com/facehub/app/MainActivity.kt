@@ -97,20 +97,20 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                     try {
                         withContext(Dispatchers.IO) {
                             if (createAccount) {
-                                FacehubBackend.client.gotrue.signUpWith(Email) {
+                                FacehubBackend.client.auth.signUpWith(Email) {
                                     this.email = email.trim()
                                     this.password = password
                                     data = buildJsonObject { put("display_name", name.trim()) }
                                 }
                             } else {
-                                FacehubBackend.client.gotrue.loginWith(Email) {
+                                FacehubBackend.client.auth.loginWith(Email) {
                                     this.email = email.trim()
                                     this.password = password
                                 }
                             }
                         }
                         val active = withContext(Dispatchers.IO) {
-                            FacehubBackend.client.gotrue.currentSessionOrNull() != null
+                            FacehubBackend.client.auth.currentSessionOrNull() != null
                         }
                         if (active) onAuthenticated()
                         else message = "Check your email for the confirmation link, then sign in."
@@ -364,7 +364,7 @@ private fun MenuScreen(modifier: Modifier = Modifier, onLogout: () -> Unit) {
                 busy = true
                 scope.launch {
                     try {
-                        withContext(Dispatchers.IO) { FacehubBackend.client.gotrue.logout() }
+                        withContext(Dispatchers.IO) { FacehubBackend.client.auth.signOut() }
                         onLogout()
                     } catch (e: Exception) { error = e.message ?: "Could not sign out." }
                     finally { busy = false }
