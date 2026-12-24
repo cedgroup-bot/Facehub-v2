@@ -151,7 +151,7 @@ object SocialRepository {
             "Username must be 3–24 characters: letters, numbers, or underscores."
         }
         FacehubBackend.client.from("profiles").update(ProfileUsernameDto(normalized)) {
-            filter("id", FilterOperator.EQ, userId())
+            filter { filter("id", FilterOperator.EQ, userId()) }
         }
     }
 
