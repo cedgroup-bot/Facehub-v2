@@ -30,6 +30,7 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
     var resendCooldown by remember { mutableIntStateOf(0) }
     var code by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
+    var confirmNewPassword by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
@@ -45,6 +46,7 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
         if (busy) return
         busy = true
         message = null
+        isError = false
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { action() }
@@ -96,7 +98,9 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
             Spacer(Modifier.height(10.dp))
         }
         if (mode == AuthMode.VERIFY_RECOVERY) {
-            OutlinedTextField(newPassword, { newPassword = it }, label = { Text("New password") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
+            OutlinedTextField(newPassword, { newPassword = it }, label = { Text("New password (at least 6 characters)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(confirmNewPassword, { confirmNewPassword = it }, label = { Text("Confirm new password") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
             Spacer(Modifier.height(10.dp))
         }
 
@@ -111,7 +115,7 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
                 AuthMode.SIGN_UP -> name.isNotBlank() && email.trim().contains("@") && email.trim().substringAfter("@").contains(".") && password.length >= 6 && password == confirmPassword
                 AuthMode.VERIFY_SIGN_UP -> code.length == 6
                 AuthMode.FORGOT -> email.contains("@")
-                AuthMode.VERIFY_RECOVERY -> code.length == 6 && newPassword.length >= 6
+                AuthMode.VERIFY_RECOVERY -> code.length == 6 && newPassword.length >= 6 && newPassword == confirmNewPassword
             },
             modifier = Modifier.fillMaxWidth(),
             onClick = {
@@ -149,10 +153,13 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
                         FacehubBackend.client.auth.resetPasswordForEmail(email = email.trim())
                         withContext(Dispatchers.Main) {
                             mode = AuthMode.VERIFY_RECOVERY
+                            code = ""
+                            resendCooldown = 30
                             message = "Recovery code sent to $email. Enter the 6-digit code and choose a new password."
                         }
                     }
                     AuthMode.VERIFY_RECOVERY -> runAuth {
+                        require(newPassword == confirmNewPassword) { "New passwords do not match." }
                         FacehubBackend.client.auth.verifyEmailOtp(
                             type = OtpType.Email.RECOVERY,
                             email = email.trim(),
@@ -166,6 +173,7 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
                             password = ""
                             code = ""
                             newPassword = ""
+                            confirmNewPassword = ""
                             message = "Password updated. Sign in with your new password."
                         }
                     }
@@ -182,21 +190,25 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
             })
         }
 
-        if (mode == AuthMode.VERIFY_SIGN_UP) {
+        if (mode == AuthMode.VERIFY_SIGN_UP || mode == AuthMode.VERIFY_RECOVERY) {
             TextButton(
                 enabled = !busy && resendCooldown == 0,
                 onClick = {
                     runAuth {
-                        FacehubBackend.client.auth.resendEmail(OtpType.Email.SIGNUP, email.trim())
+                        if (mode == AuthMode.VERIFY_SIGN_UP) {
+                            FacehubBackend.client.auth.resendEmail(OtpType.Email.SIGNUP, email.trim())
+                        } else {
+                            FacehubBackend.client.auth.resetPasswordForEmail(email = email.trim())
+                        }
                         withContext(Dispatchers.Main) {
                             resendCooldown = 30
-                            message = "A new verification code was sent to $email."
+                            message = if (mode == AuthMode.VERIFY_SIGN_UP) "A new verification code was sent to $email." else "A new recovery code was sent to $email."
                         }
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(if (resendCooldown > 0) "Resend code in ${resendCooldown}s" else "Resend verification code")
+                Text(if (resendCooldown > 0) "Resend code in ${resendCooldown}s" else "Resend code")
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -206,7 +218,7 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
                 TextButton(onClick = { mode = AuthMode.SIGN_UP; message = null }, modifier = Modifier.fillMaxWidth()) { Text("Create a new account") }
             }
             AuthMode.SIGN_UP, AuthMode.VERIFY_SIGN_UP, AuthMode.FORGOT, AuthMode.VERIFY_RECOVERY -> {
-                TextButton(onClick = { mode = AuthMode.SIGN_IN; message = null; code = ""; confirmPassword = ""; resendCooldown = 0 }, modifier = Modifier.fillMaxWidth()) { Text("Back to sign in") }
+                TextButton(onClick = { mode = AuthMode.SIGN_IN; message = null; code = ""; confirmPassword = ""; confirmNewPassword = ""; resendCooldown = 0 }, modifier = Modifier.fillMaxWidth()) { Text("Back to sign in") }
             }
         }
     }
