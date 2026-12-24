@@ -17,7 +17,7 @@ val supabasePublishableKey = localProperties.getProperty("SUPABASE_PUBLISHABLE_K
 
 android {
     namespace = "com.facehub.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.facehub.app"
