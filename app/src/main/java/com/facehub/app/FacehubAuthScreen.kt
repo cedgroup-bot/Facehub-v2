@@ -12,6 +12,7 @@ import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.OtpType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -25,11 +26,20 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var resendCooldown by remember { mutableIntStateOf(0) }
     var code by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
+
+    LaunchedEffect(resendCooldown) {
+        if (resendCooldown > 0) {
+            delay(1_000)
+            resendCooldown -= 1
+        }
+    }
 
     fun runAuth(action: suspend () -> Unit) {
         if (busy) return
@@ -76,6 +86,10 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
         if (mode == AuthMode.SIGN_IN || mode == AuthMode.SIGN_UP) {
             OutlinedTextField(password, { password = it }, label = { Text("Password (at least 6 characters)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
             Spacer(Modifier.height(10.dp))
+            if (mode == AuthMode.SIGN_UP) {
+                OutlinedTextField(confirmPassword, { confirmPassword = it }, label = { Text("Confirm password") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
+                Spacer(Modifier.height(10.dp))
+            }
         }
         if (mode == AuthMode.VERIFY_SIGN_UP || mode == AuthMode.VERIFY_RECOVERY) {
             OutlinedTextField(code, { code = it.filter(Char::isDigit).take(6) }, label = { Text("6-digit email code") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -94,7 +108,7 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
         Button(
             enabled = !busy && when (mode) {
                 AuthMode.SIGN_IN -> email.contains("@") && password.length >= 6
-                AuthMode.SIGN_UP -> name.isNotBlank() && email.contains("@") && password.length >= 6
+                AuthMode.SIGN_UP -> name.isNotBlank() && email.trim().contains("@") && email.trim().substringAfter("@").contains(".") && password.length >= 6 && password == confirmPassword
                 AuthMode.VERIFY_SIGN_UP -> code.length == 6
                 AuthMode.FORGOT -> email.contains("@")
                 AuthMode.VERIFY_RECOVERY -> code.length == 6 && newPassword.length >= 6
@@ -118,6 +132,8 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
                         }
                         withContext(Dispatchers.Main) {
                             mode = AuthMode.VERIFY_SIGN_UP
+                            code = ""
+                            resendCooldown = 30
                             message = "We sent a 6-digit verification code to $email. Enter it below."
                         }
                     }
@@ -166,6 +182,23 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
             })
         }
 
+        if (mode == AuthMode.VERIFY_SIGN_UP) {
+            TextButton(
+                enabled = !busy && resendCooldown == 0,
+                onClick = {
+                    runAuth {
+                        FacehubBackend.client.auth.resendEmail(OtpType.Email.SIGNUP, email.trim())
+                        withContext(Dispatchers.Main) {
+                            resendCooldown = 30
+                            message = "A new verification code was sent to $email."
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (resendCooldown > 0) "Resend code in ${resendCooldown}s" else "Resend verification code")
+            }
+        }
         Spacer(Modifier.height(8.dp))
         when (mode) {
             AuthMode.SIGN_IN -> {
@@ -173,7 +206,7 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
                 TextButton(onClick = { mode = AuthMode.SIGN_UP; message = null }, modifier = Modifier.fillMaxWidth()) { Text("Create a new account") }
             }
             AuthMode.SIGN_UP, AuthMode.VERIFY_SIGN_UP, AuthMode.FORGOT, AuthMode.VERIFY_RECOVERY -> {
-                TextButton(onClick = { mode = AuthMode.SIGN_IN; message = null; code = "" }, modifier = Modifier.fillMaxWidth()) { Text("Back to sign in") }
+                TextButton(onClick = { mode = AuthMode.SIGN_IN; message = null; code = ""; confirmPassword = ""; resendCooldown = 0 }, modifier = Modifier.fillMaxWidth()) { Text("Back to sign in") }
             }
         }
     }
