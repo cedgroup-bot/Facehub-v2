@@ -60,6 +60,19 @@ data class ConversationDto(
 )
 
 @Serializable
+data class ProfileDto(
+    val id: String,
+    val username: String? = null,
+    @SerialName("display_name") val displayName: String,
+    val bio: String = ""
+)
+
+@Serializable
+data class ProfileUsernameDto(
+    val username: String
+)
+
+@Serializable
 data class NewConversationDto(
     val id: String,
     @SerialName("created_by") val createdBy: String,
@@ -114,6 +127,31 @@ object SocialRepository {
         FacehubBackend.client.from("channel_members").insert(
             ChannelMembershipDto(channelId = channelId, userId = userId())
         )
+    }
+
+    suspend fun findProfileByUsername(username: String): ProfileDto? {
+        val normalized = username.trim().removePrefix("@").lowercase()
+        require(normalized.matches(Regex("[a-z0-9_]{3,24}"))) {
+            "Use a username with 3–24 letters, numbers, or underscores."
+        }
+        return FacehubBackend.client.from("profiles").select {
+            filter { eq("username", normalized) }
+        }.decodeList<ProfileDto>().firstOrNull()
+    }
+
+    suspend fun loadMyProfile(): ProfileDto? =
+        FacehubBackend.client.from("profiles").select {
+            filter { eq("id", userId()) }
+        }.decodeList<ProfileDto>().firstOrNull()
+
+    suspend fun updateMyUsername(username: String) {
+        val normalized = username.trim().removePrefix("@").lowercase()
+        require(normalized.matches(Regex("[a-z0-9_]{3,24}"))) {
+            "Username must be 3–24 characters: letters, numbers, or underscores."
+        }
+        FacehubBackend.client.from("profiles").update(ProfileUsernameDto(normalized)) {
+            eq("id", userId())
+        }
     }
 
     suspend fun createDirectConversation(recipientUserId: String): String {
