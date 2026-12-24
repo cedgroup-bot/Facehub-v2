@@ -29,6 +29,14 @@ data class ChannelDto(
 )
 
 @Serializable
+data class NewChannelDto(
+    @SerialName("owner_id") val ownerId: String,
+    val name: String,
+    val description: String,
+    @SerialName("is_public") val isPublic: Boolean = true
+)
+
+@Serializable
 data class ChannelMembershipDto(
     @SerialName("channel_id") val channelId: String,
     @SerialName("user_id") val userId: String
@@ -88,6 +96,19 @@ object SocialRepository {
 
     suspend fun loadChannels(): List<ChannelDto> =
         FacehubBackend.client.from("channels").select().decodeList<ChannelDto>()
+
+    suspend fun createChannel(name: String, description: String) {
+        require(name.trim().isNotEmpty()) { "Enter a channel name." }
+        require(name.trim().length <= 80) { "Channel names can be up to 80 characters." }
+        FacehubBackend.client.from("channels").insert(
+            NewChannelDto(
+                ownerId = userId(),
+                name = name.trim(),
+                description = description.trim(),
+                isPublic = true
+            )
+        )
+    }
 
     suspend fun joinChannel(channelId: String) {
         FacehubBackend.client.from("channel_members").insert(
