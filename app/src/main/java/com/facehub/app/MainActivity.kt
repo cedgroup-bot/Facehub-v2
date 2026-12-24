@@ -318,7 +318,8 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
     var messages by remember { mutableStateOf<List<MessageDto>>(emptyList()) }
     var conversations by remember { mutableStateOf<List<ConversationDto>>(emptyList()) }
     var conversationId by remember { mutableStateOf("") }
-    var recipientUserId by remember { mutableStateOf("") }
+    var recipientUsername by remember { mutableStateOf("") }
+    var foundProfile by remember { mutableStateOf<ProfileDto?>(null) }
     var draft by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
@@ -349,29 +350,60 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
         Spacer(Modifier.height(8.dp))
         Text("Start a direct conversation", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         OutlinedTextField(
-            value = recipientUserId, onValueChange = { recipientUserId = it },
-            label = { Text("Other person's user ID") },
-            supportingText = { Text("Ask the person to share their Facehub user ID.") },
+            value = recipientUsername, onValueChange = { recipientUsername = it; foundProfile = null },
+            label = { Text("Find someone by @username") },
+            supportingText = { Text("Usernames are 3–24 letters, numbers, or underscores.") },
             modifier = Modifier.fillMaxWidth(), singleLine = true
         )
         OutlinedButton(
-            enabled = !busy && recipientUserId.isNotBlank(),
+            enabled = !busy && recipientUsername.isNotBlank(),
             onClick = {
                 busy = true
+                foundProfile = null
                 scope.launch {
                     try {
-                        conversationId = withContext(Dispatchers.IO) {
-                            SocialRepository.createDirectConversation(recipientUserId)
+                        foundProfile = withContext(Dispatchers.IO) {
+                            SocialRepository.findProfileByUsername(recipientUsername)
                         }
-                        reload()
-                        conversations = withContext(Dispatchers.IO) { SocialRepository.loadConversations() }
-                        error = "Conversation created. You can now send a message."
+                        if (foundProfile == null) error = "No Facehub account found with that username."
+                        else error = null
                     } catch (e: Exception) {
-                        error = e.message ?: "Could not create conversation."
+                        error = e.message ?: "Could not search for that username."
                     } finally { busy = false }
                 }
             }
-        ) { Text("Create conversation") }
+        ) { Text(if (busy) "Searching..." else "Find user") }
+        foundProfile?.let { profile ->
+            ElevatedCard(Modifier.fillMaxWidth()) {
+                ListItem(
+                    headlineContent = { Text(profile.displayName, fontWeight = FontWeight.SemiBold) },
+                    supportingContent = { Text("@${profile.username ?: "no_username"}") },
+                    leadingContent = { Icon(Icons.Default.AccountCircle, null) },
+                    trailingContent = {
+                        TextButton(
+                            enabled = !busy,
+                            onClick = {
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        conversationId = withContext(Dispatchers.IO) {
+                                            SocialRepository.createDirectConversation(profile.id)
+                                        }
+                                        conversations = withContext(Dispatchers.IO) { SocialRepository.loadConversations() }
+                                        reload()
+                                        error = "Chat with ${profile.displayName} is ready."
+                                        foundProfile = null
+                                        recipientUsername = ""
+                                    } catch (e: Exception) {
+                                        error = e.message ?: "Could not create conversation."
+                                    } finally { busy = false }
+                                }
+                            }
+                        ) { Text("Message") }
+                    }
+                )
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Your conversations", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
