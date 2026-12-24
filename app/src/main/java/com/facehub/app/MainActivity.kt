@@ -159,13 +159,60 @@ private fun MainSocialApp(onLogout: () -> Unit) {
 
 @Composable
 private fun FeedScreen(modifier: Modifier = Modifier) {
-    LazyColumn(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("Your feed", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
-        items(listOf("Welcome to Facehub! Share what's happening.", "Your community starts here. Follow channels and connect with people.")) { post ->
-            ElevatedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Facehub", fontWeight = FontWeight.Bold); Text(post)
-                    Row { TextButton(onClick = {}) { Icon(Icons.Default.FavoriteBorder, null); Text(" Like") }; TextButton(onClick = {}) { Icon(Icons.Default.ChatBubbleOutline, null); Text(" Comment") } }
+    val scope = rememberCoroutineScope()
+    var posts by remember { mutableStateOf<List<PostDto>>(emptyList()) }
+    var draft by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun reload() {
+        scope.launch {
+            loading = true
+            try {
+                posts = withContext(Dispatchers.IO) { SocialRepository.loadFeed() }
+                error = null
+            } catch (e: Exception) {
+                error = e.message ?: "Could not load the feed."
+            } finally { loading = false }
+        }
+    }
+    LaunchedEffect(Unit) { reload() }
+
+    Column(modifier.fillMaxSize().padding(16.dp)) {
+        Text("Your feed", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = draft, onValueChange = { draft = it },
+            label = { Text("What's happening?") },
+            modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4
+        )
+        Button(
+            enabled = !busy && draft.isNotBlank(),
+            modifier = Modifier.align(Alignment.End),
+            onClick = {
+                busy = true
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { SocialRepository.createPost(draft) }
+                        draft = ""
+                        reload()
+                    } catch (e: Exception) { error = e.message ?: "Could not publish post." }
+                    finally { busy = false }
+                }
+            }
+        ) { Text(if (busy) "Publishing..." else "Publish") }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (loading) CircularProgressIndicator(Modifier.padding(12.dp))
+        if (!loading && posts.isEmpty()) Text("No posts yet. Be the first to share something!")
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(posts, key = { it.id }) { post ->
+                ElevatedCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Facehub member · ${post.authorId.take(8)}", fontWeight = FontWeight.Bold)
+                        Text(post.body)
+                        Text(post.createdAt, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -174,27 +221,128 @@ private fun FeedScreen(modifier: Modifier = Modifier) {
 
 @Composable
 private fun ChannelsScreen(modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    var channels by remember { mutableStateOf<List<ChannelDto>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var joining by remember { mutableStateOf<String?>(null) }
+
+    fun reload() {
+        scope.launch {
+            loading = true
+            try {
+                channels = withContext(Dispatchers.IO) { SocialRepository.loadChannels() }
+                error = null
+            } catch (e: Exception) { error = e.message ?: "Could not load channels." }
+            finally { loading = false }
+        }
+    }
+    LaunchedEffect(Unit) { reload() }
+
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Text("Channels", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("Telegram-style public channels", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        listOf("Facehub Updates", "Technology Talk", "Community Hub").forEach { name ->
-            ListItem(headlineContent = { Text(name) }, supportingContent = { Text("Tap to view channel posts") }, leadingContent = { Icon(Icons.Default.Campaign, null) }, trailingContent = { TextButton(onClick = {}) { Text("Join") } })
-            HorizontalDivider()
+        Text("Discover public community channels", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (loading) CircularProgressIndicator(Modifier.padding(12.dp))
+        if (!loading && channels.isEmpty()) Text("No public channels yet. Create your first channel from the next admin tools update.")
+        LazyColumn {
+            items(channels, key = { it.id }) { channel ->
+                ListItem(
+                    headlineContent = { Text(channel.name, fontWeight = FontWeight.SemiBold) },
+                    supportingContent = { Text(channel.description.ifBlank { "Public channel" }) },
+                    leadingContent = { Icon(Icons.Default.Campaign, null) },
+                    trailingContent = {
+                        TextButton(
+                            enabled = joining == null,
+                            onClick = {
+                                joining = channel.id
+                                scope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) { SocialRepository.joinChannel(channel.id) }
+                                        error = "Joined ${channel.name}"
+                                    } catch (e: Exception) {
+                                        error = e.message ?: "Could not join channel."
+                                    } finally { joining = null }
+                                }
+                            }
+                        ) { Text(if (joining == channel.id) "Joining..." else "Join") }
+                    }
+                )
+                HorizontalDivider()
+            }
         }
     }
 }
 
 @Composable
 private fun MessagesScreen(modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    var messages by remember { mutableStateOf<List<MessageDto>>(emptyList()) }
+    var conversationId by remember { mutableStateOf("") }
+    var draft by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun reload() {
+        scope.launch {
+            loading = true
+            try {
+                messages = withContext(Dispatchers.IO) { SocialRepository.loadMessages() }
+                error = null
+            } catch (e: Exception) { error = e.message ?: "Could not load messages." }
+            finally { loading = false }
+        }
+    }
+    LaunchedEffect(Unit) { reload() }
+
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Text("Messages", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(12.dp)); Text("Your conversations will appear here.")
-        Spacer(Modifier.height(16.dp))
+        Text("Messages from conversations you belong to", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = conversationId, onValueChange = { conversationId = it },
+            label = { Text("Conversation ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true
+        )
+        OutlinedTextField(
+            value = draft, onValueChange = { draft = it },
+            label = { Text("Write a message") }, modifier = Modifier.fillMaxWidth(), maxLines = 3
+        )
+        Button(
+            enabled = !busy && conversationId.isNotBlank() && draft.isNotBlank(),
+            modifier = Modifier.align(Alignment.End),
+            onClick = {
+                busy = true
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { SocialRepository.sendMessage(conversationId, draft) }
+                        draft = ""
+                        reload()
+                    } catch (e: Exception) { error = e.message ?: "Could not send message. Check that you belong to this conversation." }
+                    finally { busy = false }
+                }
+            }
+        ) { Text(if (busy) "Sending..." else "Send") }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (loading) CircularProgressIndicator(Modifier.padding(12.dp))
+        if (!loading && messages.isEmpty()) Text("No messages yet. Messages appear here when you're a member of a conversation.")
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(messages, key = { it.id }) { message ->
+                ElevatedCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("Conversation ${message.conversationId.take(8)} · ${message.senderId.take(8)}", style = MaterialTheme.typography.labelSmall)
+                        Text(message.body)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = {}) { Icon(Icons.Default.Call, null); Text(" Voice call") }
             OutlinedButton(onClick = {}) { Icon(Icons.Default.Videocam, null); Text(" Video call") }
         }
-        Text("Calling is not connected to an RTC provider yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Voice/video calling still needs an RTC provider.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
