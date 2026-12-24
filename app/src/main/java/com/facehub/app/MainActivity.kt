@@ -489,13 +489,44 @@ private fun MenuScreen(modifier: Modifier = Modifier, onLogout: () -> Unit) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var username by remember { mutableStateOf("") }
+    var profileLoading by remember { mutableStateOf(true) }
     val currentUserId = FacehubBackend.client.auth.currentUserOrNull()?.id.orEmpty()
+    LaunchedEffect(Unit) {
+        runCatching { withContext(Dispatchers.IO) { SocialRepository.loadMyProfile() } }
+            .onSuccess { username = it?.username.orEmpty() }
+            .onFailure { error = it.message ?: "Could not load your profile." }
+        profileLoading = false
+    }
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Menu", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         ListItem(headlineContent = { Text("Your Facehub user ID") }, supportingContent = {
             SelectionContainer { Text(currentUserId) }
         }, leadingContent = { Icon(Icons.Default.Badge, null) })
-        Text("Share this ID with someone who wants to start a direct chat with you.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Share your username so people can find you in Facehub.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Your username", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        OutlinedTextField(
+            value = username,
+            onValueChange = { username = it.lowercase().removePrefix("@") },
+            label = { Text("@username") },
+            supportingText = { Text("3–24 letters, numbers, or underscores. Must be unique.") },
+            modifier = Modifier.fillMaxWidth(), singleLine = true
+        )
+        Button(
+            enabled = !busy && !profileLoading && username.isNotBlank(),
+            onClick = {
+                busy = true
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { SocialRepository.updateMyUsername(username) }
+                        username = username.trim().removePrefix("@").lowercase()
+                        error = "Username saved. Other members can now find you."
+                    } catch (e: Exception) {
+                        error = e.message ?: "Could not save username. It may already be taken."
+                    } finally { busy = false }
+                }
+            }
+        ) { Text(if (busy) "Saving..." else "Save username") }
         ListItem(headlineContent = { Text("Profile") }, leadingContent = { Icon(Icons.Default.Person, null) })
         ListItem(headlineContent = { Text("Settings") }, leadingContent = { Icon(Icons.Default.Settings, null) })
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
