@@ -14,8 +14,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import io.github.jan.supabase.gotrue.gotrue
-import io.github.jan.supabase.gotrue.providers.builtin.Email
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.builtin.Email
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -39,7 +39,7 @@ private fun FacehubApp() {
         if (FacehubBackend.isConfigured) {
             signedIn = runCatching {
                 withContext(Dispatchers.IO) {
-                    FacehubBackend.client.gotrue.currentSessionOrNull() != null
+                    FacehubBackend.client.auth.currentSessionOrNull() != null
                 }
             }.getOrDefault(false)
         }
