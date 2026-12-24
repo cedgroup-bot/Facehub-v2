@@ -281,6 +281,7 @@ private fun ChannelsScreen(modifier: Modifier = Modifier) {
 private fun MessagesScreen(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var messages by remember { mutableStateOf<List<MessageDto>>(emptyList()) }
+    var conversations by remember { mutableStateOf<List<ConversationDto>>(emptyList()) }
     var conversationId by remember { mutableStateOf("") }
     var recipientUserId by remember { mutableStateOf("") }
     var draft by remember { mutableStateOf("") }
@@ -292,13 +293,20 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
         scope.launch {
             loading = true
             try {
-                messages = withContext(Dispatchers.IO) { SocialRepository.loadMessages() }
+                messages = withContext(Dispatchers.IO) { SocialRepository.loadMessages(conversationId) }
                 error = null
             } catch (e: Exception) { error = e.message ?: "Could not load messages." }
             finally { loading = false }
         }
     }
-    LaunchedEffect(Unit) { reload() }
+    LaunchedEffect(Unit) {
+        reload()
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { SocialRepository.loadConversations() } }
+                .onSuccess { conversations = it }
+                .onFailure { error = it.message ?: "Could not load conversations." }
+        }
+    }
 
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Text("Messages", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -328,6 +336,41 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                 }
             }
         ) { Text("Create conversation") }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Your conversations", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = {
+                scope.launch {
+                    runCatching { withContext(Dispatchers.IO) { SocialRepository.loadConversations() } }
+                        .onSuccess { conversations = it }
+                        .onFailure { error = it.message ?: "Could not refresh conversations." }
+                }
+            }) { Text("Refresh") }
+        }
+        if (conversations.isEmpty()) {
+            Text("No conversations yet. Start one using another member's user ID.")
+        } else {
+            LazyColumn(Modifier.heightIn(max = 150.dp)) {
+                items(conversations, key = { it.id }) { conversation ->
+                    TextButton(
+                        onClick = {
+                            conversationId = conversation.id
+                            scope.launch {
+                                runCatching { withContext(Dispatchers.IO) { SocialRepository.loadMessages(conversation.id) } }
+                                    .onSuccess { messages = it }
+                                    .onFailure { error = it.message ?: "Could not load this conversation." }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            conversation.title ?: "Direct chat · ${conversation.id.take(8)}",
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+        }
         OutlinedTextField(
             value = conversationId, onValueChange = { conversationId = it },
             label = { Text("Conversation ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true
