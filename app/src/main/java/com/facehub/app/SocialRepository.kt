@@ -2,7 +2,7 @@ package com.facehub.app
 
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
-import io.github.jan.supabase.postgrest.query.filter.eq
+import io.github.jan.supabase.postgrest.query.filter.FilterOperator
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -136,13 +136,13 @@ object SocialRepository {
             "Use a username with 3–24 letters, numbers, or underscores."
         }
         return FacehubBackend.client.from("profiles").select {
-            filter { eq("username", normalized) }
+            filter { filter("username", FilterOperator.EQ, normalized) }
         }.decodeList<ProfileDto>().firstOrNull()
     }
 
     suspend fun loadMyProfile(): ProfileDto? =
         FacehubBackend.client.from("profiles").select {
-            filter { eq("id", userId()) }
+            filter { filter("id", FilterOperator.EQ, userId()) }
         }.decodeList<ProfileDto>().firstOrNull()
 
     suspend fun updateMyUsername(username: String) {
@@ -151,7 +151,7 @@ object SocialRepository {
             "Username must be 3–24 characters: letters, numbers, or underscores."
         }
         FacehubBackend.client.from("profiles").update(ProfileUsernameDto(normalized)) {
-            eq("id", userId())
+            filter("id", FilterOperator.EQ, userId())
         }
     }
 
@@ -186,7 +186,7 @@ object SocialRepository {
             query.select().decodeList<MessageDto>()
         } else {
             query.select {
-                filter { eq("conversation_id", conversationId) }
+                filter { filter("conversation_id", FilterOperator.EQ, conversationId) }
             }.decodeList<MessageDto>()
         }
     }
