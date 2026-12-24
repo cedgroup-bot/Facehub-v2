@@ -1,0 +1,88 @@
+package com.facehub.app
+
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.postgrest.from
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class PostDto(
+    val id: String,
+    @SerialName("author_id") val authorId: String,
+    val body: String,
+    @SerialName("created_at") val createdAt: String
+)
+
+@Serializable
+data class NewPostDto(
+    @SerialName("author_id") val authorId: String,
+    val body: String
+)
+
+@Serializable
+data class ChannelDto(
+    val id: String,
+    @SerialName("owner_id") val ownerId: String,
+    val name: String,
+    val description: String,
+    @SerialName("is_public") val isPublic: Boolean
+)
+
+@Serializable
+data class ChannelMembershipDto(
+    @SerialName("channel_id") val channelId: String,
+    @SerialName("user_id") val userId: String
+)
+
+@Serializable
+data class MessageDto(
+    val id: String,
+    @SerialName("conversation_id") val conversationId: String,
+    @SerialName("sender_id") val senderId: String,
+    val body: String,
+    @SerialName("created_at") val createdAt: String
+)
+
+@Serializable
+data class NewMessageDto(
+    @SerialName("conversation_id") val conversationId: String,
+    @SerialName("sender_id") val senderId: String,
+    val body: String
+)
+
+object SocialRepository {
+    private fun userId(): String =
+        FacehubBackend.client.auth.currentUserOrNull()?.id
+            ?: error("Your session has expired. Please sign in again.")
+
+    suspend fun loadFeed(): List<PostDto> =
+        FacehubBackend.client.from("posts").select().decodeList<PostDto>()
+
+    suspend fun createPost(body: String) {
+        FacehubBackend.client.from("posts").insert(
+            NewPostDto(authorId = userId(), body = body.trim())
+        )
+    }
+
+    suspend fun loadChannels(): List<ChannelDto> =
+        FacehubBackend.client.from("channels").select().decodeList<ChannelDto>()
+
+    suspend fun joinChannel(channelId: String) {
+        FacehubBackend.client.from("channel_members").insert(
+            ChannelMembershipDto(channelId = channelId, userId = userId())
+        )
+    }
+
+    suspend fun loadMessages(): List<MessageDto> =
+        FacehubBackend.client.from("messages").select().decodeList<MessageDto>()
+
+    suspend fun sendMessage(conversationId: String, body: String) {
+        FacehubBackend.client.from("messages").insert(
+            NewMessageDto(
+                conversationId = conversationId.trim(),
+                senderId = userId(),
+                body = body.trim()
+            )
+        )
+    }
+}
