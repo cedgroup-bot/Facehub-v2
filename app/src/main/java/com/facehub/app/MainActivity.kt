@@ -281,6 +281,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var messages by remember { mutableStateOf<List<MessageDto>>(emptyList()) }
     var conversationId by remember { mutableStateOf("") }
+    var recipientUserId by remember { mutableStateOf("") }
     var draft by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
@@ -302,6 +303,30 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
         Text("Messages", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("Messages from conversations you belong to", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
+        Text("Start a direct conversation", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        OutlinedTextField(
+            value = recipientUserId, onValueChange = { recipientUserId = it },
+            label = { Text("Other person's user ID") },
+            supportingText = { Text("Ask the person to share their Facehub user ID.") },
+            modifier = Modifier.fillMaxWidth(), singleLine = true
+        )
+        OutlinedButton(
+            enabled = !busy && recipientUserId.isNotBlank(),
+            onClick = {
+                busy = true
+                scope.launch {
+                    try {
+                        conversationId = withContext(Dispatchers.IO) {
+                            SocialRepository.createDirectConversation(recipientUserId)
+                        }
+                        reload()
+                        error = "Conversation created. You can now send a message."
+                    } catch (e: Exception) {
+                        error = e.message ?: "Could not create conversation."
+                    } finally { busy = false }
+                }
+            }
+        ) { Text("Create conversation") }
         OutlinedTextField(
             value = conversationId, onValueChange = { conversationId = it },
             label = { Text("Conversation ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true
