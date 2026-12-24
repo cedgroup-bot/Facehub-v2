@@ -130,7 +130,7 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
                         withContext(Dispatchers.Main) { onAuthenticated() }
                     }
                     AuthMode.FORGOT -> runAuth {
-                        FacehubBackend.client.gotrue.sendRecoveryEmail(email = email.trim())
+                        FacehubBackend.client.auth.resetPasswordForEmail(email = email.trim())
                         withContext(Dispatchers.Main) {
                             mode = AuthMode.VERIFY_RECOVERY
                             message = "Recovery code sent to $email. Enter the 6-digit code and choose a new password."
@@ -142,7 +142,7 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
                             email = email.trim(),
                             token = code
                         )
-                        FacehubBackend.client.gotrue.modifyUser {
+                        FacehubBackend.client.auth.updateUser {
                             password = newPassword
                         }
                         withContext(Dispatchers.Main) {
