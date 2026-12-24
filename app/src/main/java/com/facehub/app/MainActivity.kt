@@ -103,7 +103,7 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                                     data = buildJsonObject { put("display_name", name.trim()) }
                                 }
                             } else {
-                                FacehubBackend.client.auth.loginWith(Email) {
+                                FacehubBackend.client.auth.signInWith(Email) {
                                     this.email = email.trim()
                                     this.password = password
                                 }
