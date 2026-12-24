@@ -228,6 +228,9 @@ private fun ChannelsScreen(modifier: Modifier = Modifier) {
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var joining by remember { mutableStateOf<String?>(null) }
+    var channelName by remember { mutableStateOf("") }
+    var channelDescription by remember { mutableStateOf("") }
+    var creating by remember { mutableStateOf(false) }
 
     fun reload() {
         scope.launch {
@@ -245,9 +248,36 @@ private fun ChannelsScreen(modifier: Modifier = Modifier) {
         Text("Channels", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("Discover public community channels", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
+        Text("Create a channel", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        OutlinedTextField(
+            value = channelName, onValueChange = { channelName = it },
+            label = { Text("Channel name") }, modifier = Modifier.fillMaxWidth(), singleLine = true
+        )
+        OutlinedTextField(
+            value = channelDescription, onValueChange = { channelDescription = it },
+            label = { Text("Description (optional)") }, modifier = Modifier.fillMaxWidth(), maxLines = 2
+        )
+        Button(
+            enabled = !creating && channelName.isNotBlank(),
+            onClick = {
+                creating = true
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { SocialRepository.createChannel(channelName, channelDescription) }
+                        channelName = ""
+                        channelDescription = ""
+                        reload()
+                        error = "Your public channel has been created."
+                    } catch (e: Exception) {
+                        error = e.message ?: "Could not create channel."
+                    } finally { creating = false }
+                }
+            }
+        ) { Text(if (creating) "Creating..." else "Create public channel") }
+        Spacer(Modifier.height(8.dp))
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (loading) CircularProgressIndicator(Modifier.padding(12.dp))
-        if (!loading && channels.isEmpty()) Text("No public channels yet. Create your first channel from the next admin tools update.")
+        if (!loading && channels.isEmpty()) Text("No public channels yet. Create the first one above.")
         LazyColumn {
             items(channels, key = { it.id }) { channel ->
                 ListItem(
