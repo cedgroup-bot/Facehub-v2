@@ -117,8 +117,19 @@ object SocialRepository {
         return conversationId
     }
 
-    suspend fun loadMessages(): List<MessageDto> =
-        FacehubBackend.client.from("messages").select().decodeList<MessageDto>()
+    suspend fun loadConversations(): List<ConversationDto> =
+        FacehubBackend.client.from("conversations").select().decodeList<ConversationDto>()
+
+    suspend fun loadMessages(conversationId: String? = null): List<MessageDto> {
+        val query = FacehubBackend.client.from("messages")
+        return if (conversationId.isNullOrBlank()) {
+            query.select().decodeList<MessageDto>()
+        } else {
+            query.select {
+                filter { eq("conversation_id", conversationId) }
+            }.decodeList<MessageDto>()
+        }
+    }
 
     suspend fun sendMessage(conversationId: String, body: String) {
         FacehubBackend.client.from("messages").insert(
