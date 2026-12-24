@@ -39,6 +39,7 @@ private fun FacehubApp() {
         if (FacehubBackend.isConfigured) {
             signedIn = runCatching {
                 withContext(Dispatchers.IO) {
+                    FacehubBackend.client.auth.awaitInitialization()
                     FacehubBackend.client.auth.currentSessionOrNull() != null
                 }
             }.getOrDefault(false)
