@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -377,8 +378,13 @@ private fun MenuScreen(modifier: Modifier = Modifier, onLogout: () -> Unit) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    val currentUserId = FacehubBackend.client.auth.currentUserOrNull()?.id.orEmpty()
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Menu", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        ListItem(headlineContent = { Text("Your Facehub user ID") }, supportingContent = {
+            SelectionContainer { Text(currentUserId) }
+        }, leadingContent = { Icon(Icons.Default.Badge, null) })
+        Text("Share this ID with someone who wants to start a direct chat with you.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ListItem(headlineContent = { Text("Profile") }, leadingContent = { Icon(Icons.Default.Person, null) })
         ListItem(headlineContent = { Text("Settings") }, leadingContent = { Icon(Icons.Default.Settings, null) })
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
