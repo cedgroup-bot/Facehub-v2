@@ -329,6 +329,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                             SocialRepository.createDirectConversation(recipientUserId)
                         }
                         reload()
+                        conversations = withContext(Dispatchers.IO) { SocialRepository.loadConversations() }
                         error = "Conversation created. You can now send a message."
                     } catch (e: Exception) {
                         error = e.message ?: "Could not create conversation."
