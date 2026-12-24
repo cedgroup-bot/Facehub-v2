@@ -44,6 +44,28 @@ data class MessageDto(
 )
 
 @Serializable
+data class ConversationDto(
+    val id: String,
+    @SerialName("created_by") val createdBy: String,
+    @SerialName("is_group") val isGroup: Boolean = false,
+    val title: String? = null
+)
+
+@Serializable
+data class NewConversationDto(
+    val id: String,
+    @SerialName("created_by") val createdBy: String,
+    @SerialName("is_group") val isGroup: Boolean = false,
+    val title: String? = null
+)
+
+@Serializable
+data class NewConversationMemberDto(
+    @SerialName("conversation_id") val conversationId: String,
+    @SerialName("user_id") val userId: String
+)
+
+@Serializable
 data class NewMessageDto(
     @SerialName("conversation_id") val conversationId: String,
     @SerialName("sender_id") val senderId: String,
@@ -71,6 +93,28 @@ object SocialRepository {
         FacehubBackend.client.from("channel_members").insert(
             ChannelMembershipDto(channelId = channelId, userId = userId())
         )
+    }
+
+    suspend fun createDirectConversation(recipientUserId: String): String {
+        val currentUserId = userId()
+        val recipient = java.util.UUID.fromString(recipientUserId.trim()).toString()
+        require(recipient != currentUserId) { "Choose another user's ID, not your own." }
+        val conversationId = java.util.UUID.randomUUID().toString()
+        FacehubBackend.client.from("conversations").insert(
+            NewConversationDto(
+                id = conversationId,
+                createdBy = currentUserId,
+                isGroup = false,
+                title = null
+            )
+        )
+        FacehubBackend.client.from("conversation_members").insert(
+            listOf(
+                NewConversationMemberDto(conversationId, currentUserId),
+                NewConversationMemberDto(conversationId, recipient)
+            )
+        )
+        return conversationId
     }
 
     suspend fun loadMessages(): List<MessageDto> =
