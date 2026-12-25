@@ -389,13 +389,15 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
             loading = true
             try {
                 val latest = withContext(Dispatchers.IO) {
-                    SocialRepository.loadMessages(requestedConversation)
+                    SocialRepository.loadMessages(
+                        requestedConversation,
+                        pageSize = SocialRepository.MESSAGE_PAGE_SIZE + 1
+                    )
                 }
                 if (conversationId == requestedConversation) {
-                    // A refresh may race with older-page loading or a live insert.
-                    // Merge by message ID so already-loaded history is never discarded.
-                    mergeMessages(latest)
-                    hasOlderMessages = hasOlderMessages || latest.size == SocialRepository.MESSAGE_PAGE_SIZE
+                    // Fetch one lookahead row so the UI knows whether another page exists.
+                    mergeMessages(latest.takeLast(SocialRepository.MESSAGE_PAGE_SIZE))
+                    hasOlderMessages = latest.size > SocialRepository.MESSAGE_PAGE_SIZE
                     error = null
                 }
             } catch (e: Exception) {
@@ -430,12 +432,15 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                 delay(30_000)
                 runCatching {
                     withContext(Dispatchers.IO) {
-                        SocialRepository.loadMessages(selectedConversation)
+                        SocialRepository.loadMessages(
+                            selectedConversation,
+                            pageSize = SocialRepository.MESSAGE_PAGE_SIZE + 1
+                        )
                     }
                 }.onSuccess {
                     if (conversationId == selectedConversation) {
-                        mergeMessages(it)
-                        hasOlderMessages = hasOlderMessages || it.size == SocialRepository.MESSAGE_PAGE_SIZE
+                        mergeMessages(it.takeLast(SocialRepository.MESSAGE_PAGE_SIZE))
+                        hasOlderMessages = it.size > SocialRepository.MESSAGE_PAGE_SIZE
                         error = null
                     }
                 }.onFailure {
@@ -458,10 +463,14 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                     // Coalesce rapid inserts into one newest-page refresh.
                     delay(150)
                     val latest = withContext(Dispatchers.IO) {
-                        SocialRepository.loadMessages(selectedConversation)
+                        SocialRepository.loadMessages(
+                            selectedConversation,
+                            pageSize = SocialRepository.MESSAGE_PAGE_SIZE + 1
+                        )
                     }
                     if (conversationId == selectedConversation) {
-                        mergeMessages(latest)
+                        mergeMessages(latest.takeLast(SocialRepository.MESSAGE_PAGE_SIZE))
+                        hasOlderMessages = latest.size > SocialRepository.MESSAGE_PAGE_SIZE
                         error = null
                     }
                 }
@@ -671,16 +680,18 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                                 SocialRepository.loadMessages(
                                     requestedConversation,
                                     beforeCreatedAt = cursorMessage.createdAt,
-                                    beforeMessageId = cursorMessage.id
+                                    beforeMessageId = cursorMessage.id,
+                                    pageSize = SocialRepository.MESSAGE_PAGE_SIZE + 1
                                 )
                             }
                             if (conversationId == requestedConversation) {
-                                val merged = (older + messages).distinctBy { it.id }
+                                val olderPage = older.take(SocialRepository.MESSAGE_PAGE_SIZE)
+                                val merged = (olderPage + messages).distinctBy { it.id }
                                     .sortedWith(compareBy<MessageDto> { it.createdAt }.thenBy { it.id })
                                 messages = merged
-                                hasOlderMessages = older.size == SocialRepository.MESSAGE_PAGE_SIZE
-                                if (older.isNotEmpty()) {
-                                    messageListState.scrollToItem(previousIndex + older.size, previousOffset)
+                                hasOlderMessages = older.size > SocialRepository.MESSAGE_PAGE_SIZE
+                                if (olderPage.isNotEmpty()) {
+                                    messageListState.scrollToItem(previousIndex + olderPage.size, previousOffset)
                                 }
                             }
                         } catch (e: Exception) {
