@@ -135,7 +135,7 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                         if (active) onAuthenticated()
                         else message = "Check your email for the confirmation link, then sign in."
                     } catch (e: Exception) {
-                        message = e.message ?: "Authentication failed. Please try again."
+                        message = FacehubErrors.message(e, "Authentication failed. Please try again.")
                     } finally { busy = false }
                 }
             }
@@ -210,7 +210,7 @@ private fun FeedScreen(modifier: Modifier = Modifier) {
                 posts = withContext(Dispatchers.IO) { SocialRepository.loadFeed() }
                 error = null
             } catch (e: Exception) {
-                error = e.message ?: "Could not load the feed."
+                error = FacehubErrors.message(e, "Could not load the feed.")
             } finally { loading = false }
         }
     }
@@ -237,7 +237,7 @@ private fun FeedScreen(modifier: Modifier = Modifier) {
                         withContext(Dispatchers.IO) { SocialRepository.createPost(draft) }
                         draft = ""
                         reload()
-                    } catch (e: Exception) { error = e.message ?: "Could not publish post." }
+                    } catch (e: Exception) { error = FacehubErrors.message(e, "Could not publish post.") }
                     finally { busy = false }
                 }
             }
@@ -276,7 +276,7 @@ private fun ChannelsScreen(modifier: Modifier = Modifier) {
             try {
                 channels = withContext(Dispatchers.IO) { SocialRepository.loadChannels() }
                 error = null
-            } catch (e: Exception) { error = e.message ?: "Could not load channels." }
+            } catch (e: Exception) { error = FacehubErrors.message(e, "Could not load channels.") }
             finally { loading = false }
         }
     }
@@ -310,7 +310,7 @@ private fun ChannelsScreen(modifier: Modifier = Modifier) {
                         reload()
                         error = "Your public channel has been created."
                     } catch (e: Exception) {
-                        error = e.message ?: "Could not create channel."
+                        error = FacehubErrors.message(e, "Could not create channel.")
                     } finally { creating = false }
                 }
             }
@@ -335,7 +335,7 @@ private fun ChannelsScreen(modifier: Modifier = Modifier) {
                                         withContext(Dispatchers.IO) { SocialRepository.joinChannel(channel.id) }
                                         error = "Joined ${channel.name}"
                                     } catch (e: Exception) {
-                                        error = e.message ?: "Could not join channel."
+                                        error = FacehubErrors.message(e, "Could not join channel.")
                                     } finally { joining = null }
                                 }
                             }
@@ -367,7 +367,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
             try {
                 messages = withContext(Dispatchers.IO) { SocialRepository.loadMessages(conversationId) }
                 error = null
-            } catch (e: Exception) { error = e.message ?: "Could not load messages." }
+            } catch (e: Exception) { error = FacehubErrors.message(e, "Could not load messages.") }
             finally { loading = false }
         }
     }
@@ -376,7 +376,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
         scope.launch {
             runCatching { withContext(Dispatchers.IO) { SocialRepository.loadConversations() } }
                 .onSuccess { conversations = it }
-                .onFailure { error = it.message ?: "Could not load conversations." }
+                .onFailure { error = FacehubErrors.message(it, "Could not load conversations.") }
         }
     }
 
@@ -407,7 +407,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                         if (foundProfile == null) error = "No Facehub account found with that username."
                         else error = null
                     } catch (e: Exception) {
-                        error = e.message ?: "Could not search for that username."
+                        error = FacehubErrors.message(e, "Could not search for that username.")
                     } finally { busy = false }
                 }
             }
@@ -434,7 +434,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                                         foundProfile = null
                                         recipientUsername = ""
                                     } catch (e: Exception) {
-                                        error = e.message ?: "Could not create conversation."
+                                        error = FacehubErrors.message(e, "Could not create conversation.")
                                     } finally { busy = false }
                                 }
                             }
@@ -450,7 +450,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                 scope.launch {
                     runCatching { withContext(Dispatchers.IO) { SocialRepository.loadConversations() } }
                         .onSuccess { conversations = it }
-                        .onFailure { error = it.message ?: "Could not refresh conversations." }
+                        .onFailure { error = FacehubErrors.message(it, "Could not refresh conversations.") }
                 }
             }) { Text("Refresh") }
         }
@@ -465,7 +465,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                             scope.launch {
                                 runCatching { withContext(Dispatchers.IO) { SocialRepository.loadMessages(conversation.id) } }
                                     .onSuccess { messages = it }
-                                    .onFailure { error = it.message ?: "Could not load this conversation." }
+                                    .onFailure { error = FacehubErrors.message(it, "Could not load this conversation.") }
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -496,7 +496,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                         withContext(Dispatchers.IO) { SocialRepository.sendMessage(conversationId, draft) }
                         draft = ""
                         reload()
-                    } catch (e: Exception) { error = e.message ?: "Could not send message. Check that you belong to this conversation." }
+                    } catch (e: Exception) { error = FacehubErrors.message(e, "Could not send message. Check that you belong to this conversation.") }
                     finally { busy = false }
                 }
             }
@@ -534,7 +534,7 @@ private fun MenuScreen(modifier: Modifier = Modifier, onLogout: () -> Unit) {
     LaunchedEffect(Unit) {
         runCatching { withContext(Dispatchers.IO) { SocialRepository.loadMyProfile() } }
             .onSuccess { username = it?.username.orEmpty() }
-            .onFailure { error = it.message ?: "Could not load your profile." }
+            .onFailure { error = FacehubErrors.message(it, "Could not load your profile.") }
         profileLoading = false
     }
     Column(modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -562,7 +562,7 @@ private fun MenuScreen(modifier: Modifier = Modifier, onLogout: () -> Unit) {
                         username = username.trim().removePrefix("@").lowercase()
                         error = "Username saved. Other members can now find you."
                     } catch (e: Exception) {
-                        error = e.message ?: "Could not save username. It may already be taken."
+                        error = FacehubErrors.message(e, "Could not save username. It may already be taken.")
                     } finally { busy = false }
                 }
             }
@@ -580,7 +580,7 @@ private fun MenuScreen(modifier: Modifier = Modifier, onLogout: () -> Unit) {
                     try {
                         withContext(Dispatchers.IO) { FacehubBackend.client.auth.signOut() }
                         onLogout()
-                    } catch (e: Exception) { error = e.message ?: "Could not sign out." }
+                    } catch (e: Exception) { error = FacehubErrors.message(e, "Could not sign out.") }
                     finally { busy = false }
                 }
             }
