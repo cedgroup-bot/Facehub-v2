@@ -52,10 +52,19 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle :app:assembleRelease
-      - name: Verify signed release APK
+      - name: Verify signed release APK and signing identity
+        env:
+          ANDROID_SIGNING_CERT_SHA256: ${{ secrets.ANDROID_SIGNING_CERT_SHA256 }}
         run: |
           test -s app/build/outputs/apk/release/app-release.apk || (echo "::error::Release APK was not generated" && exit 1)
-          $ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/apksigner verify --verbose app/build/outputs/apk/release/app-release.apk
+          APKSIGNER="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/apksigner"
+          "$APKSIGNER" verify --verbose app/build/outputs/apk/release/app-release.apk
+          test -n "$ANDROID_SIGNING_CERT_SHA256" || (echo "::error::Missing repository secret: ANDROID_SIGNING_CERT_SHA256. Set it to the trusted existing Facehub signing certificate SHA-256 before publishing." && exit 1)
+          EXPECTED_CERT="$(printf '%s' "$ANDROID_SIGNING_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          ACTUAL_CERT="$("$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {print $2; exit}' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          test -n "$ACTUAL_CERT" || (echo "::error::Could not read APK signer certificate fingerprint" && exit 1)
+          test "$ACTUAL_CERT" = "$EXPECTED_CERT" || (echo "::error::APK signing certificate does not match the trusted Facehub certificate" && exit 1)
+          echo "APK signing certificate matches the configured trusted fingerprint."
           cp app/build/outputs/apk/release/app-release.apk facehub-release.apk
           sha256sum facehub-release.apk
       - name: Publish APK to GitHub Release
