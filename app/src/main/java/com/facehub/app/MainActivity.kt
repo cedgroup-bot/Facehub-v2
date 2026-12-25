@@ -685,7 +685,9 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                                 )
                             }
                             if (conversationId == requestedConversation) {
-                                val olderPage = older.take(SocialRepository.MESSAGE_PAGE_SIZE)
+                                // loadMessages returns chronological order. Keep the 50 messages nearest
+                                // the current cursor; discard only the extra oldest lookahead row.
+                                val olderPage = older.takeLast(SocialRepository.MESSAGE_PAGE_SIZE)
                                 val merged = (olderPage + messages).distinctBy { it.id }
                                     .sortedWith(compareBy<MessageDto> { it.createdAt }.thenBy { it.id })
                                 messages = merged
