@@ -231,18 +231,22 @@ object SocialRepository {
      */
     suspend fun loadMessages(
         conversationId: String? = null,
-        offset: Int = 0,
+        beforeCreatedAt: String? = null,
         pageSize: Int = MESSAGE_PAGE_SIZE
     ): List<MessageDto> {
         if (conversationId.isNullOrBlank()) return emptyList()
-        require(offset >= 0) { "Message page offset cannot be negative." }
         require(pageSize in 1..100) { "Message page size must be between 1 and 100." }
         val normalizedId = normalizeConversationId(conversationId)
         return FacehubBackend.client.from("messages").select {
-            filter { filter("conversation_id", FilterOperator.EQ, normalizedId) }
+            filter {
+                filter("conversation_id", FilterOperator.EQ, normalizedId)
+                if (!beforeCreatedAt.isNullOrBlank()) {
+                    filter("created_at", FilterOperator.LT, beforeCreatedAt)
+                }
+            }
             order("created_at", Order.DESCENDING)
             order("id", Order.DESCENDING)
-            range(offset.toLong()..(offset + pageSize - 1).toLong())
+            range(0L..(pageSize - 1).toLong())
         }.decodeList<MessageDto>().asReversed()
     }
 
