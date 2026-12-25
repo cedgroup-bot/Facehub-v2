@@ -169,7 +169,7 @@ private fun MainSocialApp(onLogout: () -> Unit) {
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(12.dp)) {
+                        Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(8.dp)) {
                             Icon(Icons.Default.Hub, contentDescription = null, tint = Color.White, modifier = Modifier.padding(8.dp).size(20.dp))
                         }
                         Column {
@@ -178,11 +178,11 @@ private fun MainSocialApp(onLogout: () -> Unit) {
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
             )
         },
         bottomBar = {
-            NavigationBar(containerColor = Color(0xFFFDFEFF), tonalElevation = 0.dp, windowInsets = WindowInsets.navigationBars, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+            NavigationBar(containerColor = Color.White, tonalElevation = 0.dp, windowInsets = WindowInsets.navigationBars) {
                 Tab.entries.forEach { tab ->
                     val icon = when (tab) {
                         Tab.Feed -> Icons.Default.Home
@@ -237,7 +237,7 @@ private fun FeedScreen(modifier: Modifier = Modifier, onOpenProfile: (String) ->
         Spacer(Modifier.height(16.dp))
         Text("Your feed", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
         Column(Modifier.padding(14.dp)) {
         OutlinedTextField(
             value = draft, onValueChange = { draft = it },
@@ -266,7 +266,7 @@ private fun FeedScreen(modifier: Modifier = Modifier, onOpenProfile: (String) ->
         if (!loading && posts.isEmpty()) Text("No posts yet. Be the first to share something!")
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(posts, key = { it.id }) { post ->
-                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
+                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         ProfileLink(post.authorId, onOpenProfile)
                         Text(post.body)
@@ -535,7 +535,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier, onOpenProfile: (String
             }
         ) { Text(if (busy) "Searching..." else "Find user") }
         foundProfile?.let { profile ->
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
                 ListItem(
                     headlineContent = { Text(profile.displayName, fontWeight = FontWeight.SemiBold) },
                     supportingContent = { Text("@${profile.username ?: "no_username"}") },
@@ -614,7 +614,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier, onOpenProfile: (String
                     ) {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = if (conversationId == conversation.id) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
                         ) {
                             Text(
@@ -637,7 +637,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier, onOpenProfile: (String
             OutlinedTextField(
                 value = draft, onValueChange = { draft = it },
                 placeholder = { Text("Write a message...") },
-                modifier = Modifier.weight(1f), maxLines = 3, shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f), maxLines = 3, shape = RoundedCornerShape(10.dp),
                 enabled = !busy
             )
             IconButton(
@@ -832,9 +832,9 @@ private fun ProfileScreen(
         } else if (profile != null) {
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
-                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(76.dp)) {
+                            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(76.dp)) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(profile?.displayName?.take(1)?.uppercase().orEmpty(), style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
                                 }
@@ -872,7 +872,7 @@ private fun ProfileScreen(
                 item { Text("Posts", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
                 if (posts.isEmpty()) item { Text("No posts yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(posts, key = { it.id }) { post ->
-                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(post.body)
                             Text(post.createdAt, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -902,7 +902,7 @@ private fun MenuScreen(modifier: Modifier = Modifier, onLogout: () -> Unit, onOp
     Column(modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Your space", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
         Text("Manage your profile and app preferences.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
         ListItem(headlineContent = { Text("Your Facehub user ID", fontWeight = FontWeight.Bold) }, supportingContent = {
             SelectionContainer { Text(currentUserId) }
         }, leadingContent = { Icon(Icons.Default.Badge, null) })
@@ -934,7 +934,7 @@ private fun MenuScreen(modifier: Modifier = Modifier, onLogout: () -> Unit, onOp
                 }
             }
         ) { Text(if (busy) "Saving..." else "Save username") }
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
             Column {
                 ListItem(headlineContent = { Text("Profile") }, leadingContent = { Icon(Icons.Default.Person, null) })
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
