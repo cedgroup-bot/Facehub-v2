@@ -389,8 +389,16 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
         Text("Your conversations", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
         Text("Stay close to the people who matter.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
-        Text("Messages", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text("Messages from conversations you belong to", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Messages", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("Private conversations", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton(
+                enabled = !loading && conversationId.isNotBlank(),
+                onClick = { reload() }
+            ) { Icon(Icons.Default.Refresh, contentDescription = null); Text("Refresh") }
+        }
         Spacer(Modifier.height(8.dp))
         Text("Start a direct conversation", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         OutlinedTextField(
@@ -460,17 +468,24 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
             }) { Text("Refresh") }
         }
         if (conversations.isEmpty()) {
-            Text("No conversations yet. Start one using another member's user ID.")
+            Text("No conversations yet. Find a member by username above to start your first chat.")
         } else {
             LazyColumn(Modifier.heightIn(max = 150.dp)) {
                 items(conversations, key = { it.id }) { conversation ->
                     TextButton(
                         onClick = {
                             conversationId = conversation.id
+                            messages = emptyList()
+                            loading = true
+                            error = null
                             scope.launch {
-                                runCatching { withContext(Dispatchers.IO) { SocialRepository.loadMessages(conversation.id) } }
-                                    .onSuccess { messages = it }
-                                    .onFailure { error = FacehubErrors.message(it, "Could not load this conversation.") }
+                                try {
+                                    messages = withContext(Dispatchers.IO) { SocialRepository.loadMessages(conversation.id) }
+                                } catch (e: Exception) {
+                                    error = FacehubErrors.message(e, "Could not load this conversation.")
+                                } finally {
+                                    loading = false
+                                }
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
