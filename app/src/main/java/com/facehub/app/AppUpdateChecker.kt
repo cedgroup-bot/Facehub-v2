@@ -64,7 +64,27 @@ fun AppUpdateChecker() {
                             }
                         )
                     }
-                    val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                    val manifestBytes = connection.inputStream.use { it.readBytes() }
+                    val signatureConnection = URL("https://raw.githubusercontent.com/cedgroup-bot/Facehub-v2/main/update.json.sig")
+                        .openConnection() as HttpURLConnection
+                    signatureConnection.connectTimeout = 10000
+                    signatureConnection.readTimeout = 10000
+                    signatureConnection.requestMethod = "GET"
+                    val signatureHex = try {
+                        if (signatureConnection.responseCode !in 200..299) {
+                            throw java.io.IOException("The update manifest signature is unavailable. Updates are blocked.")
+                        }
+                        signatureConnection.inputStream.bufferedReader(Charsets.US_ASCII).use { it.readText() }.trim()
+                    } finally { signatureConnection.disconnect() }
+                    if (!verifyManifestSignature(
+                            manifestBytes,
+                            signatureHex,
+                            BuildConfig.FACEHUB_UPDATE_PUBLIC_KEY_HEX
+                        )
+                    ) {
+                        throw java.io.IOException("The update manifest signature is invalid or the trusted verification key is not configured. Updates are blocked.")
+                    }
+                    val json = JSONObject(manifestBytes.toString(Charsets.UTF_8))
                     val versionCode = json.getLong("versionCode")
                     val versionName = json.getString("versionName").trim()
                     val apkUrl = json.getString("apkUrl").trim()
