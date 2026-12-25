@@ -640,7 +640,11 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                             withContext(Dispatchers.IO) {
                                 SocialRepository.sendMessage(conversationToSendTo, messageToSend)
                             }
-                            draft = ""
+                            // A user may switch chats while the send request is in flight.
+                            // Never clear the new chat's draft or surface an old-chat error there.
+                            if (conversationId == conversationToSendTo && draft.trim() == messageToSend) {
+                                draft = ""
+                            }
                             val latest = withContext(Dispatchers.IO) {
                                 SocialRepository.loadMessages(conversationToSendTo)
                             }
@@ -648,7 +652,11 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                                 mergeMessages(latest)
                                 hasOlderMessages = hasOlderMessages || latest.size == SocialRepository.MESSAGE_PAGE_SIZE
                             }
-                        } catch (e: Exception) { error = FacehubErrors.message(e, "Could not send message. Check that you belong to this conversation.") }
+                        } catch (e: Exception) {
+                            if (conversationId == conversationToSendTo) {
+                                error = FacehubErrors.message(e, "Could not send message. Check that you belong to this conversation.")
+                            }
+                        }
                         finally { busy = false }
                     }
                 }
