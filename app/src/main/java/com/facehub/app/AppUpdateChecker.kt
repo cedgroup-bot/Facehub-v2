@@ -16,6 +16,7 @@ import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -34,6 +35,7 @@ private data class FacehubUpdate(
 @Composable
 fun AppUpdateChecker() {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     var update by remember { mutableStateOf<FacehubUpdate?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var downloadId by remember { mutableStateOf<Long?>(null) }
@@ -182,11 +184,23 @@ fun AppUpdateChecker() {
         }
     }
 
-    fun installDownloadedApk() {
+    suspend fun installDownloadedApk() {
         val file = downloadedFile ?: return
         if (!file.exists() || !file.isFile || file.length() <= 0L) {
             error = "The downloaded update is missing or empty. Download it again."
             downloadedFile = null
+            return
+        }
+        val expectedSha256 = update?.apkSha256
+        val installTimeSha256 = withContext(Dispatchers.IO) {
+            if (file.isFile && file.length() > 0L) runCatching { sha256File(file) }.getOrNull() else null
+        }
+        if (expectedSha256 == null || installTimeSha256 == null ||
+            !installTimeSha256.equals(expectedSha256, ignoreCase = true)
+        ) {
+            withContext(Dispatchers.IO) { file.delete() }
+            downloadedFile = null
+            error = "The APK changed after download verification. The file was deleted and installation was blocked."
             return
         }
         if (android.os.Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
@@ -235,7 +249,7 @@ fun AppUpdateChecker() {
             },
             confirmButton = {
                 Button(onClick = {
-                    if (downloadedFile != null) installDownloadedApk()
+                    if (downloadedFile != null) coroutineScope.launch { installDownloadedApk() }
                     else if (!downloading && downloadId == null) {
                         try {
                             val request = DownloadManager.Request(Uri.parse(available.apkUrl))
