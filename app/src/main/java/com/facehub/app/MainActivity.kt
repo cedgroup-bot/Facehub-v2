@@ -12,6 +12,8 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -48,7 +50,19 @@ private fun FacehubApp() {
         }
         checking = false
     }
-    MaterialTheme(colorScheme = lightColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF173B70))) {
+    MaterialTheme(
+        colorScheme = lightColorScheme(
+            primary = Color(0xFF3157D5), onPrimary = Color.White,
+            secondary = Color(0xFF6277B8), background = Color(0xFFF5F7FC),
+            surface = Color.White, surfaceVariant = Color(0xFFEEF1F8),
+            onSurface = Color(0xFF17213A), onSurfaceVariant = Color(0xFF66718A)
+        ),
+        shapes = Shapes(
+            extraSmall = RoundedCornerShape(10.dp), small = RoundedCornerShape(14.dp),
+            medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(26.dp),
+            extraLarge = RoundedCornerShape(32.dp)
+        )
+    ) {
         when {
             checking -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             !FacehubBackend.isConfigured -> CenterMessage("Supabase is not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY to local.properties, then rebuild.")
@@ -140,9 +154,25 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
 private fun MainSocialApp(onLogout: () -> Unit) {
     var selected by remember { mutableStateOf(Tab.Feed) }
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Facehub", fontWeight = FontWeight.Bold) }) },
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(12.dp)) {
+                            Icon(Icons.Default.Hub, contentDescription = null, tint = Color.White, modifier = Modifier.padding(8.dp).size(20.dp))
+                        }
+                        Column {
+                            Text("Facehub", fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
+                            Text("Connect. Share. Belong.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+            )
+        },
         bottomBar = {
-            NavigationBar {
+            NavigationBar(containerColor = Color.White, tonalElevation = 8.dp) {
                 Tab.entries.forEach { tab ->
                     val icon = when (tab) {
                         Tab.Feed -> Icons.Default.Home
@@ -186,8 +216,11 @@ private fun FeedScreen(modifier: Modifier = Modifier) {
     }
     LaunchedEffect(Unit) { reload() }
 
-    Column(modifier.fillMaxSize().padding(16.dp)) {
-        Text("Your feed", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+    Column(modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
+        Text("Good to see you", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+        Text("Here’s what’s happening in your community.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(16.dp))
+        Text("Your feed", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(
             value = draft, onValueChange = { draft = it },
@@ -249,8 +282,11 @@ private fun ChannelsScreen(modifier: Modifier = Modifier) {
     }
     LaunchedEffect(Unit) { reload() }
 
-    Column(modifier.fillMaxSize().padding(16.dp)) {
-        Text("Channels", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+    Column(modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
+        Text("Explore communities", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+        Text("Find your people and join the conversation.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
+        Text("Channels", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("Discover public community channels", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
         Text("Create a channel", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -344,8 +380,11 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    Column(modifier.fillMaxSize().padding(16.dp)) {
-        Text("Messages", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+    Column(modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
+        Text("Your conversations", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+        Text("Stay close to the people who matter.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
+        Text("Messages", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("Messages from conversations you belong to", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
         Text("Start a direct conversation", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -498,8 +537,9 @@ private fun MenuScreen(modifier: Modifier = Modifier, onLogout: () -> Unit) {
             .onFailure { error = it.message ?: "Could not load your profile." }
         profileLoading = false
     }
-    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Menu", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+    Column(modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Your space", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+        Text("Manage your profile and app preferences.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         ListItem(headlineContent = { Text("Your Facehub user ID") }, supportingContent = {
             SelectionContainer { Text(currentUserId) }
         }, leadingContent = { Icon(Icons.Default.Badge, null) })
