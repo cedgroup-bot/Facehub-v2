@@ -208,6 +208,14 @@ private fun FeedScreen(modifier: Modifier = Modifier) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
+    // Realtime refreshes return only the newest page. Merge by message ID so
+    // polling and live inserts never discard older pages already on screen.
+    fun mergeMessages(incoming: List<MessageDto>) {
+        messages = (messages + incoming)
+            .distinctBy { it.id }
+            .sortedWith(compareBy<MessageDto> { it.createdAt }.thenBy { it.id })
+    }
+
     fun reload() {
         scope.launch {
             loading = true
@@ -422,8 +430,8 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                         SocialRepository.loadMessages(selectedConversation)
                     }
                 }.onSuccess {
-                    messages = it
-                    hasOlderMessages = it.size == SocialRepository.MESSAGE_PAGE_SIZE
+                    mergeMessages(it)
+                    hasOlderMessages = hasOlderMessages || it.size == SocialRepository.MESSAGE_PAGE_SIZE
                     error = null
                 }.onFailure {
                     error = FacehubErrors.message(it, "Connection interrupted. Facehub will retry automatically.")
@@ -436,7 +444,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                 val latest = withContext(Dispatchers.IO) {
                     SocialRepository.loadMessages(selectedConversation)
                 }
-                messages = latest
+                mergeMessages(latest)
                 error = null
             }
         } catch (e: Exception) {
@@ -594,10 +602,13 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                                 SocialRepository.sendMessage(conversationToSendTo, messageToSend)
                             }
                             draft = ""
-                            messages = withContext(Dispatchers.IO) {
+                            val latest = withContext(Dispatchers.IO) {
                                 SocialRepository.loadMessages(conversationToSendTo)
                             }
-                            hasOlderMessages = messages.size == SocialRepository.MESSAGE_PAGE_SIZE
+                            if (conversationId == conversationToSendTo) {
+                                mergeMessages(latest)
+                                hasOlderMessages = hasOlderMessages || latest.size == SocialRepository.MESSAGE_PAGE_SIZE
+                            }
                         } catch (e: Exception) { error = FacehubErrors.message(e, "Could not send message. Check that you belong to this conversation.") }
                         finally { busy = false }
                     }
