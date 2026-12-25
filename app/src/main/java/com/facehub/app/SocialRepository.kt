@@ -232,6 +232,7 @@ object SocialRepository {
     suspend fun loadMessages(
         conversationId: String? = null,
         beforeCreatedAt: String? = null,
+        beforeMessageId: String? = null,
         pageSize: Int = MESSAGE_PAGE_SIZE
     ): List<MessageDto> {
         if (conversationId.isNullOrBlank()) return emptyList()
@@ -240,7 +241,15 @@ object SocialRepository {
         return FacehubBackend.client.from("messages").select {
             filter {
                 filter("conversation_id", FilterOperator.EQ, normalizedId)
-                if (!beforeCreatedAt.isNullOrBlank()) {
+                if (!beforeCreatedAt.isNullOrBlank() && !beforeMessageId.isNullOrBlank()) {
+                    or {
+                        lt("created_at", beforeCreatedAt)
+                        and {
+                            eq("created_at", beforeCreatedAt)
+                            lt("id", beforeMessageId)
+                        }
+                    }
+                } else if (!beforeCreatedAt.isNullOrBlank()) {
                     filter("created_at", FilterOperator.LT, beforeCreatedAt)
                 }
             }
