@@ -46,7 +46,7 @@ fun AppUpdateChecker() {
                     } finally { connection.disconnect() }
                 }
                 val latestCode = manifest.getInt("versionCode")
-                val currentCode = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+                val currentCode = context.packageManager.getPackageInfo(context.packageName, 0).versionCode.toLong()
                 if (latestCode > currentCode) {
                     downloadUrl = manifest.getString("apkUrl")
                     message = "Facehub ${manifest.optString("versionName", "new version")} is available. Install the update?"
