@@ -22,4 +22,46 @@ class UpdateIntegrityTest {
             sha256Bytes("abc".toByteArray())
         )
     }
+    @Test
+    fun verifiesManifestSignatureAndRejectsTampering() {
+        val keyPair = java.security.KeyPairGenerator.getInstance("EC").apply {
+            initialize(java.security.spec.ECGenParameterSpec("secp256r1"))
+        }.generateKeyPair()
+        val manifest = """{"versionCode":5,"versionName":"1.0.4"}""".toByteArray()
+        val signer = java.security.Signature.getInstance("SHA256withECDSA")
+        signer.initSign(keyPair.private)
+        signer.update(manifest)
+        val signatureHex = signer.sign().toHexString()
+        val publicKeyHex = keyPair.public.encoded.toHexString()
+
+        assertTrue(verifyManifestSignature(manifest, signatureHex, publicKeyHex))
+        assertFalse(verifyManifestSignature(
+            """{"versionCode":6,"versionName":"1.0.5"}""".toByteArray(),
+            signatureHex,
+            publicKeyHex
+        ))
+    }
+
+    @Test
+    fun rejectsUnknownKeysMalformedSignaturesAndMissingConfiguration() {
+        val trusted = java.security.KeyPairGenerator.getInstance("EC").apply {
+            initialize(java.security.spec.ECGenParameterSpec("secp256r1"))
+        }.generateKeyPair()
+        val unknown = java.security.KeyPairGenerator.getInstance("EC").apply {
+            initialize(java.security.spec.ECGenParameterSpec("secp256r1"))
+        }.generateKeyPair()
+        val manifest = "signed manifest".toByteArray()
+        val signer = java.security.Signature.getInstance("SHA256withECDSA")
+        signer.initSign(trusted.private)
+        signer.update(manifest)
+        val signatureHex = signer.sign().toHexString()
+
+        assertFalse(verifyManifestSignature(manifest, signatureHex, unknown.public.encoded.toHexString()))
+        assertFalse(verifyManifestSignature(manifest, "not-hex", trusted.public.encoded.toHexString()))
+        assertFalse(verifyManifestSignature(manifest, signatureHex, ""))
+    }
+
+    private fun ByteArray.toHexString(): String =
+        joinToString("") { byte -> "%02x".format(byte) }
+
 }
