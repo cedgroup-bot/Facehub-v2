@@ -31,7 +31,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL || 'https://niwjhcqkfiydqmrxbpmw.supabase.co' }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_UQvPuVRhDL2CuEvwA1Qcww_QVTMhekV' }}
         run: |
-          printf 'SUPABASE_URL=%s\\nSUPABASE_PUBLISHABLE_KEY=%s\\n' "$SUPABASE_URL" "$SUPABASE_PUBLISHABLE_KEY" > local.properties
+          printf 'SUPABASE_URL=%s\nSUPABASE_PUBLISHABLE_KEY=%s\n' "$SUPABASE_URL" "$SUPABASE_PUBLISHABLE_KEY" > local.properties
       - name: Validate release signing configuration
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -55,24 +55,26 @@ jobs:
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > facehub-release.jks
           test -s facehub-release.jks
           keytool -list -keystore facehub-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
-          printf '%s\\n' "$UPDATE_MANIFEST_PRIVATE_KEY_PEM" > update-manifest-private.pem
+          printf '%s\n' "$UPDATE_MANIFEST_PRIVATE_KEY_PEM" > update-manifest-private.pem
           chmod 600 update-manifest-private.pem
           openssl pkey -in update-manifest-private.pem -check -noout
           openssl pkey -in update-manifest-private.pem -pubout -outform DER -out update-manifest-public.der
-          UPDATE_PUBLIC_KEY_HEX="$(xxd -p -c 100000 update-manifest-public.der | tr -d '\\n')"
+          openssl pkey -pubin -inform DER -in update-manifest-public.der -text -noout | grep -q "ASN1 OID: prime256v1" || { echo "::error::Update manifest key must use ECDSA P-256 (prime256v1)."; exit 1; }
+          UPDATE_PUBLIC_KEY_HEX="$(xxd -p -c 100000 update-manifest-public.der | tr -d '\n')"
           test -n "$UPDATE_PUBLIC_KEY_HEX"
           echo "FACEHUB_UPDATE_PUBLIC_KEY_HEX=$UPDATE_PUBLIC_KEY_HEX" >> "$GITHUB_ENV"
-          printf 'SUPABASE_URL=%s\\nSUPABASE_PUBLISHABLE_KEY=%s\\nFACEHUB_UPDATE_PUBLIC_KEY_HEX=%s\\n' "$SUPABASE_URL" "$SUPABASE_PUBLISHABLE_KEY" "$UPDATE_PUBLIC_KEY_HEX" > local.properties
+          printf 'SUPABASE_URL=%s\nSUPABASE_PUBLISHABLE_KEY=%s\nFACEHUB_UPDATE_PUBLIC_KEY_HEX=%s\n' "$SUPABASE_URL" "$SUPABASE_PUBLISHABLE_KEY" "$UPDATE_PUBLIC_KEY_HEX" > local.properties
       - name: Validate release tag and build signed APK
         env:
           ANDROID_KEYSTORE_FILE: ${{ github.workspace }}/facehub-release.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_CERT_SHA256: ${{ secrets.ANDROID_CERT_SHA256 }}
         run: |
           set -euo pipefail
-          VERSION_NAME="$(sed -n 's/^[[:space:]]*versionName = "\\([^"]*\\)".*/\\1/p' app/build.gradle.kts | head -n 1)"
-          VERSION_CODE="$(sed -n 's/^[[:space:]]*versionCode = \\([0-9][0-9]*\\).*/\\1/p' app/build.gradle.kts | head -n 1)"
+          VERSION_NAME="$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
+          VERSION_CODE="$(sed -n 's/^[[:space:]]*versionCode = \([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -n 1)"
           test -n "$VERSION_NAME" && test -n "$VERSION_CODE"
           test "$GITHUB_REF_NAME" = "v$VERSION_NAME" || { echo "::error::Tag $GITHUB_REF_NAME does not match app version v$VERSION_NAME"; exit 1; }
           gradle :app:assembleRelease
@@ -88,7 +90,7 @@ jobs:
           APK_URL="https://github.com/cedgroup-bot/Facehub-v2/releases/download/$GITHUB_REF_NAME/facehub-release.apk"
           jq -n --argjson versionCode "$VERSION_CODE" --arg versionName "$VERSION_NAME" --arg apkUrl "$APK_URL" --arg sha256 "$APK_SHA256" --arg releaseNotes "Facehub $VERSION_NAME release." --argjson mandatory false '{versionCode:$versionCode,versionName:$versionName,apkUrl:$apkUrl,sha256:$sha256,releaseNotes:$releaseNotes,mandatory:$mandatory}' > update.json
           openssl dgst -sha256 -sign update-manifest-private.pem -out update.json.sig.der update.json
-          xxd -p -c 100000 update.json.sig.der | tr -d '\\n' > update.json.sig
+          xxd -p -c 100000 update.json.sig.der | tr -d '\n' > update.json.sig
           test -s update.json.sig
           openssl dgst -sha256 -verify <(openssl pkey -in update-manifest-private.pem -pubout) -signature update.json.sig.der update.json
       - name: Publish APK and signed update metadata
@@ -114,5 +116,9 @@ jobs:
           cp "$RUNNER_TEMP/facehub-update.json" update.json
           cp "$RUNNER_TEMP/facehub-update.json.sig" update.json.sig
           git add update.json update.json.sig
-          git commit -m "chore(release): publish signed update metadata for $GITHUB_REF_NAME"
-          git push origin HEAD:main
+          if git diff --cached --quiet; then
+            echo "The signed update feed already contains this release."
+          else
+            git commit -m "chore(release): publish signed update metadata for $GITHUB_REF_NAME"
+            git push origin HEAD:main
+          fi
