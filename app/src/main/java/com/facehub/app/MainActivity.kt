@@ -555,6 +555,8 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                         onClick = {
                             conversationId = conversation.id
                             messages = emptyList()
+                            loadingOlder = false
+                            hasOlderMessages = false
                             loading = true
                             error = null
                             scope.launch {
@@ -643,20 +645,21 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                 enabled = !loadingOlder && !loading,
                 onClick = {
                     val requestedConversation = conversationId
+                    val cursorMessage = messages.firstOrNull()
+                    val previousIndex = messageListState.firstVisibleItemIndex
+                    val previousOffset = messageListState.firstVisibleItemScrollOffset
                     loadingOlder = true
                     scope.launch {
                         try {
-                            val oldestLoadedAt = messages.firstOrNull()?.createdAt
-                            if (oldestLoadedAt.isNullOrBlank()) {
-                                hasOlderMessages = false
+                            if (cursorMessage == null || cursorMessage.createdAt.isBlank()) {
+                                if (conversationId == requestedConversation) hasOlderMessages = false
                                 return@launch
                             }
-                            val previousIndex = messageListState.firstVisibleItemIndex
-                            val previousOffset = messageListState.firstVisibleItemScrollOffset
                             val older = withContext(Dispatchers.IO) {
                                 SocialRepository.loadMessages(
                                     requestedConversation,
-                                    beforeCreatedAt = oldestLoadedAt
+                                    beforeCreatedAt = cursorMessage.createdAt,
+                                    beforeMessageId = cursorMessage.id
                                 )
                             }
                             if (conversationId == requestedConversation) {
@@ -673,7 +676,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                                 error = FacehubErrors.message(e, "Could not load older messages.")
                             }
                         } finally {
-                            loadingOlder = false
+                            if (conversationId == requestedConversation) loadingOlder = false
                         }
                     }
                 }
