@@ -178,6 +178,19 @@ object SocialRepository {
 
     suspend fun loadMyProfile(): ProfileDto? = loadProfile(userId())
 
+    suspend fun ensureMyProfile(): ProfileDto {
+        val existing = loadMyProfile()
+        if (existing != null) return existing
+        val currentId = userId()
+        val emailName = FacehubBackend.client.auth.currentUserOrNull()?.email
+            ?.substringBefore("@")?.replace(Regex("[^A-Za-z0-9 ]"), " ")
+            ?.trim()?.take(60).orEmpty()
+        val initialName = emailName.ifBlank { "Facehub member" }
+        val initialUsername = "member_${currentId.replace("-", "").take(8)}"
+        saveMyProfile(initialUsername, initialName, "")
+        return loadMyProfile() ?: error("Your profile could not be created. Please try again.")
+    }
+
     suspend fun loadProfile(profileId: String): ProfileDto? {
         val normalizedId = try {
             java.util.UUID.fromString(profileId.trim()).toString()
