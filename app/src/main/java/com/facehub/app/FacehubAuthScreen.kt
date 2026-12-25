@@ -159,6 +159,7 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
                             this.email = email.trim()
                             this.password = password
                         }
+                        SocialRepository.ensureMyProfile()
                         withContext(Dispatchers.Main) { onAuthenticated() }
                     }
                     AuthMode.SIGN_UP -> runAuth {
@@ -180,6 +181,7 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
                             email = email.trim(),
                             token = code
                         )
+                        SocialRepository.ensureMyProfile(name.trim())
                         withContext(Dispatchers.Main) { onAuthenticated() }
                     }
                     AuthMode.FORGOT -> runAuth {
