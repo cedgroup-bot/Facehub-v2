@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
@@ -382,6 +383,25 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
             runCatching { withContext(Dispatchers.IO) { SocialRepository.loadConversations() } }
                 .onSuccess { conversations = it }
                 .onFailure { error = FacehubErrors.message(it, "Could not load conversations.") }
+        }
+    }
+
+    // Poll only the conversation currently on screen. This provides reliable
+    // cross-device updates without an unfiltered messages query or a realtime
+    // subscription that may outlive the selected conversation.
+    LaunchedEffect(conversationId) {
+        if (conversationId.isBlank()) return@LaunchedEffect
+        while (true) {
+            delay(4_000)
+            try {
+                val latest = withContext(Dispatchers.IO) {
+                    SocialRepository.loadMessages(conversationId)
+                }
+                messages = latest
+                error = null
+            } catch (e: Exception) {
+                error = FacehubErrors.message(e, "Connection interrupted. Facehub will retry automatically.")
+            }
         }
     }
 
