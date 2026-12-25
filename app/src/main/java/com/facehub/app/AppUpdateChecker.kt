@@ -64,11 +64,27 @@ fun AppUpdateChecker() {
                         )
                     }
                     val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                    val versionCode = json.getLong("versionCode")
+                    val versionName = json.getString("versionName").trim()
+                    val apkUrl = json.getString("apkUrl").trim()
+                    val apkUri = Uri.parse(apkUrl)
+                    val apkPath = apkUri.path.orEmpty()
+                    val validReleasePath = apkPath.startsWith("/cedgroup-bot/Facehub-v2/releases/") &&
+                        apkPath.endsWith(".apk", ignoreCase = true)
+                    if (versionCode <= 0L) throw java.io.IOException("The update version code is invalid.")
+                    if (versionName.isBlank() || versionName.length > 40) {
+                        throw java.io.IOException("The update version name is invalid.")
+                    }
+                    if (apkUri.scheme != "https" || apkUri.host != "github.com" ||
+                        apkUri.userInfo != null || !validReleasePath
+                    ) {
+                        throw java.io.IOException("The update link is not a trusted Facehub release URL.")
+                    }
                     FacehubUpdate(
-                        versionCode = json.getLong("versionCode"),
-                        versionName = json.getString("versionName"),
-                        apkUrl = json.getString("apkUrl"),
-                        notes = json.optString("releaseNotes", "Performance and stability improvements."),
+                        versionCode = versionCode,
+                        versionName = versionName,
+                        apkUrl = apkUri.toString(),
+                        notes = json.optString("releaseNotes", "Performance and stability improvements.").take(1200),
                         mandatory = json.optBoolean("mandatory", false)
                     )
                 } finally { connection.disconnect() }
@@ -127,8 +143,8 @@ fun AppUpdateChecker() {
 
     fun installDownloadedApk() {
         val file = downloadedFile ?: return
-        if (!file.exists()) {
-            error = "The downloaded update could not be found. Download it again."
+        if (!file.exists() || !file.isFile || file.length() <= 0L) {
+            error = "The downloaded update is missing or empty. Download it again."
             downloadedFile = null
             return
         }
@@ -180,12 +196,17 @@ fun AppUpdateChecker() {
                 Button(onClick = {
                     if (downloadedFile != null) installDownloadedApk()
                     else if (!downloading && downloadId == null) {
-                        val request = DownloadManager.Request(Uri.parse(available.apkUrl))
-                            .setTitle("Facehub update")
-                            .setDescription("Downloading Facehub ${available.versionName}")
-                            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                            .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "facehub-update.apk")
-                        downloadId = (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+                        try {
+                            val request = DownloadManager.Request(Uri.parse(available.apkUrl))
+                                .setTitle("Facehub update")
+                                .setDescription("Downloading Facehub ${available.versionName}")
+                                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "facehub-update.apk")
+                            downloadId = (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+                            error = null
+                        } catch (e: Exception) {
+                            error = FacehubErrors.message(e, "Android couldn't start the update download. Check your connection and storage.")
+                        }
                     }
                 }) {
                     Text(if (downloadedFile != null) "Install update" else if (downloading) "Downloading…" else "Update now")
