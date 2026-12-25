@@ -220,11 +220,20 @@ object SocialRepository {
             "Display name must contain 1–60 characters."
         }
         require(normalizedBio.length <= 300) { "Bio can be up to 300 characters." }
-        FacehubBackend.client.postgrest["profiles"].insert(
-            ProfileUpsertDto(userId(), normalized, name, normalizedBio),
-            upsert = true,
-            onConflict = "id"
-        )
+        val existing = loadMyProfile()
+        if (existing == null) {
+            FacehubBackend.client.from("profiles").insert(
+                ProfileUpsertDto(userId(), normalized, name, normalizedBio)
+            )
+        } else {
+            FacehubBackend.client.postgrest["profiles"].update({
+                set("username", normalized)
+                set("display_name", name)
+                set("bio", normalizedBio)
+            }) {
+                filter { filter("id", FilterOperator.EQ, userId()) }
+            }
+        }
     }
 
     suspend fun updateMyUsername(username: String) {
