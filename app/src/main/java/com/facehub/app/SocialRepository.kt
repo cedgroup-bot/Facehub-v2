@@ -5,7 +5,6 @@ import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.rpc
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.postgrest.query.filter.FilterOperator
-import io.github.jan.supabase.postgrest.result.decodeAs
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -199,9 +198,9 @@ object SocialRepository {
 
         // A single database transaction creates both memberships and reuses an
         // existing direct conversation, making rapid taps and retries idempotent.
-        return FacehubBackend.client.postgrest
+        return FacehubBackend.client
             .rpc("create_direct_conversation", CreateDirectConversationParams(recipient))
-            .decodeAs<String>()
+            .decodeSingle<String>()
     }
 
     suspend fun loadConversations(): List<ConversationDto> =
