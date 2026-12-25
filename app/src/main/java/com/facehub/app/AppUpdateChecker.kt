@@ -8,6 +8,7 @@ import android.os.Environment
 import android.provider.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
@@ -37,11 +38,17 @@ fun AppUpdateChecker() {
     var downloadId by remember { mutableStateOf<Long?>(null) }
     var downloading by remember { mutableStateOf(false) }
     var downloadedFile by remember { mutableStateOf<File?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    var checkRequested by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(checkRequested) {
+        if (!checkRequested) return@LaunchedEffect
+        checking = true
+        error = null
         val result = withContext(Dispatchers.IO) {
             runCatching {
-                val connection = (URL("https://raw.githubusercontent.com/cedgroup-bot/Facehub-v2/main/update.json").openConnection() as HttpURLConnection)
+                val connection = URL("https://raw.githubusercontent.com/cedgroup-bot/Facehub-v2/main/update.json")
+                    .openConnection() as HttpURLConnection
                 connection.connectTimeout = 10000
                 connection.readTimeout = 10000
                 connection.requestMethod = "GET"
@@ -58,9 +65,14 @@ fun AppUpdateChecker() {
             }
         }
         result.onSuccess { remote ->
-            val current = PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
+            val current = PackageInfoCompat.getLongVersionCode(
+                context.packageManager.getPackageInfo(context.packageName, 0)
+            )
             if (remote.versionCode > current) update = remote
-        }.onFailure { error = it.message ?: "Could not check for updates." }
+            else error = "You're using the latest version of Facehub."
+        }.onFailure { error = it.message ?: "Could not check for updates. Please try again." }
+        checking = false
+        checkRequested = false
     }
 
     LaunchedEffect(downloadId) {
@@ -70,7 +82,9 @@ fun AppUpdateChecker() {
         while (true) {
             val cursor = manager.query(DownloadManager.Query().setFilterById(id))
             val status = try {
-                if (cursor != null && cursor.moveToFirst()) cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) else DownloadManager.STATUS_FAILED
+                if (cursor != null && cursor.moveToFirst())
+                    cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                else DownloadManager.STATUS_FAILED
             } finally { cursor?.close() }
             if (status == DownloadManager.STATUS_SUCCESSFUL) {
                 downloadedFile = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "facehub-update.apk")
@@ -95,7 +109,10 @@ fun AppUpdateChecker() {
             return
         }
         if (android.os.Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
-            context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
             error = "Allow installs from Facehub, return here, then tap Install update."
             return
         }
@@ -107,6 +124,18 @@ fun AppUpdateChecker() {
         context.startActivity(intent)
     }
 
+    OutlinedButton(
+        enabled = !checking,
+        onClick = {
+            error = null
+            update = null
+            downloadedFile = null
+            downloadId = null
+            checkRequested = true
+        }
+    ) { Text(if (checking) "Checking for updates…" else "Check for updates") }
+    error?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant) }
+
     update?.let { available ->
         AlertDialog(
             onDismissRequest = { if (!available.mandatory && !downloading) update = null },
@@ -115,14 +144,12 @@ fun AppUpdateChecker() {
                 androidx.compose.foundation.layout.Column {
                     Text("Version ${available.versionName} is ready.")
                     Text(available.notes)
-                    error?.let { Text(it) }
                     if (downloading) Text("Downloading update…")
                     if (downloadedFile != null) Text("Download complete. Ready to install.")
                 }
             },
             confirmButton = {
                 Button(onClick = {
-                    error = null
                     if (downloadedFile != null) installDownloadedApk()
                     else if (!downloading && downloadId == null) {
                         val request = DownloadManager.Request(Uri.parse(available.apkUrl))
@@ -132,10 +159,14 @@ fun AppUpdateChecker() {
                             .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "facehub-update.apk")
                         downloadId = (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
                     }
-                }) { Text(if (downloadedFile != null) "Install update" else if (downloading) "Downloading…" else "Update now") }
+                }) {
+                    Text(if (downloadedFile != null) "Install update" else if (downloading) "Downloading…" else "Update now")
+                }
             },
             dismissButton = {
-                if (!available.mandatory) androidx.compose.material3.TextButton(onClick = { update = null }) { Text("Later") }
+                if (!available.mandatory) androidx.compose.material3.TextButton(onClick = { update = null }) {
+                    Text("Later")
+                }
             }
         )
     }
