@@ -71,9 +71,6 @@ fun AppUpdateChecker() {
                     val apkUrl = json.getString("apkUrl").trim()
                     val sha256 = json.getString("sha256").trim().lowercase()
                     val apkUri = Uri.parse(apkUrl)
-                    val apkPath = apkUri.path.orEmpty()
-                    val validReleasePath = apkPath.startsWith("/cedgroup-bot/Facehub-v2/releases/") &&
-                        apkPath.endsWith(".apk", ignoreCase = true)
                     if (!sha256.matches(Regex("^[a-f0-9]{64}$"))) {
                         throw java.io.IOException("The update package checksum is missing or invalid.")
                     }
@@ -81,9 +78,7 @@ fun AppUpdateChecker() {
                     if (versionName.isBlank() || versionName.length > 40) {
                         throw java.io.IOException("The update version name is invalid.")
                     }
-                    if (apkUri.scheme != "https" || apkUri.host != "github.com" ||
-                        apkUri.userInfo != null || !validReleasePath
-                    ) {
+                    if (!isTrustedReleaseApkUrl(apkUrl)) {
                         throw java.io.IOException("The update link is not a trusted Facehub release URL.")
                     }
                     FacehubUpdate(
@@ -260,4 +255,19 @@ internal object ApkChecksum {
             "%02x".format(byte.toInt() and 0xff)
         }
     }
+}
+
+
+internal fun isTrustedReleaseApkUrl(value: String): Boolean {
+    val uri = runCatching { java.net.URI(value) }.getOrNull() ?: return false
+    val trustedPath = Regex(
+        "^/cedgroup-bot/Facehub-v2/releases/download/v[0-9]+\\.[0-9]+\\.[0-9]+/facehub-release\\.apk$"
+    )
+    return uri.scheme == "https" &&
+        uri.host == "github.com" &&
+        uri.port in listOf(-1, 443) &&
+        uri.userInfo == null &&
+        uri.query == null &&
+        uri.fragment == null &&
+        trustedPath.matches(uri.rawPath.orEmpty())
 }
