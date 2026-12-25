@@ -2,6 +2,7 @@ package com.facehub.app
 
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.postgrest.query.filter.FilterOperator
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -221,12 +222,28 @@ object SocialRepository {
      * Never issue an unfiltered messages query. An empty selection means that
      * no conversation is open, not that the UI should load every conversation.
      */
-    suspend fun loadMessages(conversationId: String? = null): List<MessageDto> {
+    const val MESSAGE_PAGE_SIZE = 50
+
+    /**
+     * Fetch a bounded page newest-first from the database, then reverse it
+     * for chronological display. The conversation/created_at index supports
+     * this access pattern and the stable id ordering handles timestamp ties.
+     */
+    suspend fun loadMessages(
+        conversationId: String? = null,
+        offset: Int = 0,
+        pageSize: Int = MESSAGE_PAGE_SIZE
+    ): List<MessageDto> {
         if (conversationId.isNullOrBlank()) return emptyList()
+        require(offset >= 0) { "Message page offset cannot be negative." }
+        require(pageSize in 1..100) { "Message page size must be between 1 and 100." }
         val normalizedId = normalizeConversationId(conversationId)
         return FacehubBackend.client.from("messages").select {
             filter { filter("conversation_id", FilterOperator.EQ, normalizedId) }
-        }.decodeList<MessageDto>()
+            order("created_at", Order.DESCENDING)
+            order("id", Order.DESCENDING)
+            range(offset.toLong()..(offset + pageSize - 1).toLong())
+        }.decodeList<MessageDto>().asReversed()
     }
 
     suspend fun sendMessage(conversationId: String, body: String) {
