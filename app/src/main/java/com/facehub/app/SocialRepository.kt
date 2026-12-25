@@ -2,6 +2,7 @@ package com.facehub.app
 
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.postgrest.query.filter.FilterOperator
@@ -198,7 +199,7 @@ object SocialRepository {
 
         // A single database transaction creates both memberships and reuses an
         // existing direct conversation, making rapid taps and retries idempotent.
-        return FacehubBackend.client
+        return FacehubBackend.client.postgrest
             .rpc("create_direct_conversation", CreateDirectConversationParams(recipient))
             .decodeSingle<String>()
     }
