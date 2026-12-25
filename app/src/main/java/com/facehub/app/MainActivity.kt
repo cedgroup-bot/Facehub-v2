@@ -208,14 +208,6 @@ private fun FeedScreen(modifier: Modifier = Modifier) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    // Realtime refreshes return only the newest page. Merge by message ID so
-    // polling and live inserts never discard older pages already on screen.
-    fun mergeMessages(incoming: List<MessageDto>) {
-        messages = (messages + incoming)
-            .distinctBy { it.id }
-            .sortedWith(compareBy<MessageDto> { it.createdAt }.thenBy { it.id })
-    }
-
     fun reload() {
         scope.launch {
             loading = true
@@ -380,6 +372,13 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
+    // Merge newest-page refreshes without discarding older loaded history.
+    fun mergeMessages(incoming: List<MessageDto>) {
+        messages = (messages + incoming)
+            .distinctBy { it.id }
+            .sortedWith(compareBy<MessageDto> { it.createdAt }.thenBy { it.id })
+    }
+
     fun reload() {
         // Capture the selection before launching IO so a fast conversation
         // switch cannot apply an older response to the newly selected chat.
@@ -430,11 +429,15 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                         SocialRepository.loadMessages(selectedConversation)
                     }
                 }.onSuccess {
-                    mergeMessages(it)
-                    hasOlderMessages = hasOlderMessages || it.size == SocialRepository.MESSAGE_PAGE_SIZE
-                    error = null
+                    if (conversationId == selectedConversation) {
+                        mergeMessages(it)
+                        hasOlderMessages = hasOlderMessages || it.size == SocialRepository.MESSAGE_PAGE_SIZE
+                        error = null
+                    }
                 }.onFailure {
-                    error = FacehubErrors.message(it, "Connection interrupted. Facehub will retry automatically.")
+                    if (conversationId == selectedConversation) {
+                        error = FacehubErrors.message(it, "Connection interrupted. Facehub will retry automatically.")
+                    }
                 }
             }
         }
@@ -444,8 +447,10 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                 val latest = withContext(Dispatchers.IO) {
                     SocialRepository.loadMessages(selectedConversation)
                 }
-                mergeMessages(latest)
-                error = null
+                if (conversationId == selectedConversation) {
+                    mergeMessages(latest)
+                    error = null
+                }
             }
         } catch (e: Exception) {
             error = FacehubErrors.message(e, "Live updates disconnected. Facehub will keep checking for messages.")
@@ -550,8 +555,13 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                             error = null
                             scope.launch {
                                 try {
-                                    messages = withContext(Dispatchers.IO) { SocialRepository.loadMessages(conversation.id) }
-                                    hasOlderMessages = messages.size == SocialRepository.MESSAGE_PAGE_SIZE
+                                    val selectedMessages = withContext(Dispatchers.IO) {
+                                        SocialRepository.loadMessages(conversation.id)
+                                    }
+                                    if (conversationId == conversation.id) {
+                                        messages = selectedMessages
+                                        hasOlderMessages = selectedMessages.size == SocialRepository.MESSAGE_PAGE_SIZE
+                                    }
                                 } catch (e: Exception) {
                                     error = FacehubErrors.message(e, "Could not load this conversation.")
                                 } finally {
