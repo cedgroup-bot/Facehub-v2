@@ -52,3 +52,15 @@ private fun decodeHex(value: String): ByteArray {
         value.substring(index * 2, index * 2 + 2).toInt(16).toByte()
     }
 }
+
+internal fun isTrustedFacehubReleaseApkUrl(value: String): Boolean = runCatching {
+    val uri = java.net.URI(value)
+    uri.scheme.equals("https", ignoreCase = true) &&
+        uri.host.equals("github.com", ignoreCase = true) &&
+        uri.userInfo == null &&
+        uri.port == -1 &&
+        uri.rawQuery == null &&
+        uri.rawFragment == null &&
+        Regex("^/cedgroup-bot/Facehub-v2/releases/download/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\\\\.apk$", RegexOption.IGNORE_CASE)
+            .matches(uri.rawPath ?: "")
+}.getOrDefault(false)
