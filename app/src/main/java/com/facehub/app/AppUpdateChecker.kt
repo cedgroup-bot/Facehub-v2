@@ -21,11 +21,13 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 private data class FacehubUpdate(
     val versionCode: Long,
     val versionName: String,
     val apkUrl: String,
+    val sha256: String,
     val notes: String,
     val mandatory: Boolean
 )
@@ -67,23 +69,23 @@ fun AppUpdateChecker() {
                     val versionCode = json.getLong("versionCode")
                     val versionName = json.getString("versionName").trim()
                     val apkUrl = json.getString("apkUrl").trim()
+                    val sha256 = json.getString("sha256").trim().lowercase()
                     val apkUri = Uri.parse(apkUrl)
-                    val apkPath = apkUri.path.orEmpty()
-                    val validReleasePath = apkPath.startsWith("/cedgroup-bot/Facehub-v2/releases/") &&
-                        apkPath.endsWith(".apk", ignoreCase = true)
+                    if (!sha256.matches(Regex("^[a-f0-9]{64}$"))) {
+                        throw java.io.IOException("The update package checksum is missing or invalid.")
+                    }
                     if (versionCode <= 0L) throw java.io.IOException("The update version code is invalid.")
                     if (versionName.isBlank() || versionName.length > 40) {
                         throw java.io.IOException("The update version name is invalid.")
                     }
-                    if (apkUri.scheme != "https" || apkUri.host != "github.com" ||
-                        apkUri.userInfo != null || !validReleasePath
-                    ) {
+                    if (!isTrustedReleaseApkUrl(apkUrl)) {
                         throw java.io.IOException("The update link is not a trusted Facehub release URL.")
                     }
                     FacehubUpdate(
                         versionCode = versionCode,
                         versionName = versionName,
                         apkUrl = apkUri.toString(),
+                        sha256 = sha256,
                         notes = json.optString("releaseNotes", "Performance and stability improvements.").take(1200),
                         mandatory = json.optBoolean("mandatory", false)
                     )
@@ -127,7 +129,19 @@ fun AppUpdateChecker() {
                 } else DownloadManager.STATUS_FAILED
             } finally { cursor?.close() }
             if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                downloadedFile = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "facehub-update.apk")
+                val file = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "facehub-update.apk")
+                val expectedHash = update?.sha256
+                val actualHash = if (file.isFile && file.length() > 0L) {
+                    withContext(Dispatchers.IO) { ApkChecksum.sha256(file) }
+                } else null
+                if (expectedHash == null || actualHash == null || !actualHash.equals(expectedHash, ignoreCase = true)) {
+                    file.delete()
+                    downloadedFile = null
+                    error = "The downloaded update failed its integrity check. The file was deleted; please try again."
+                    downloadId = null
+                } else {
+                    downloadedFile = file
+                }
                 downloading = false
                 break
             }
@@ -169,15 +183,16 @@ fun AppUpdateChecker() {
     }
 
     OutlinedButton(
-        enabled = !checking,
+        enabled = !checking && !downloading,
         onClick = {
+            if (checking || downloading) return@OutlinedButton
             error = null
             update = null
             downloadedFile = null
             downloadId = null
             checkRequested = true
         }
-    ) { Text(if (checking) "Checking for updates…" else "Check for updates") }
+    ) { Text(if (checking) "Checking for updates…" else if (downloading) "Downloading update…" else "Check for updates") }
     error?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant) }
 
     update?.let { available ->
@@ -202,9 +217,12 @@ fun AppUpdateChecker() {
                                 .setDescription("Downloading Facehub ${available.versionName}")
                                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                                 .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "facehub-update.apk")
+                            downloading = true
                             downloadId = (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
                             error = null
                         } catch (e: Exception) {
+                            downloading = false
+                            downloadId = null
                             error = FacehubErrors.message(e, "Android couldn't start the update download. Check your connection and storage.")
                         }
                     }
@@ -219,4 +237,37 @@ fun AppUpdateChecker() {
             }
         )
     }
+}
+
+
+internal object ApkChecksum {
+    fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { byte ->
+            "%02x".format(byte.toInt() and 0xff)
+        }
+    }
+}
+
+
+internal fun isTrustedReleaseApkUrl(value: String): Boolean {
+    val uri = runCatching { java.net.URI(value) }.getOrNull() ?: return false
+    val trustedPath = Regex(
+        "^/cedgroup-bot/Facehub-v2/releases/download/v[0-9]+\\.[0-9]+\\.[0-9]+/facehub-release\\.apk$"
+    )
+    return uri.scheme == "https" &&
+        uri.host == "github.com" &&
+        uri.port in listOf(-1, 443) &&
+        uri.userInfo == null &&
+        uri.query == null &&
+        uri.fragment == null &&
+        trustedPath.matches(uri.rawPath.orEmpty())
 }
