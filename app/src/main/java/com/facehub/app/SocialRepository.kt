@@ -77,11 +77,8 @@ data class ProfileUsernameDto(
 )
 
 @Serializable
-data class NewConversationDto(
-    val id: String,
-    @SerialName("created_by") val createdBy: String,
-    @SerialName("is_group") val isGroup: Boolean = false,
-    val title: String? = null
+data class CreateDirectConversationParams(
+    @SerialName("p_recipient_user_id") val recipientUserId: String
 )
 
 @Serializable
@@ -198,23 +195,13 @@ object SocialRepository {
         } catch (_: IllegalArgumentException) {
             throw IllegalArgumentException("That member ID is invalid. Find the person by username and try again.")
         }
-        require(recipient != currentUserId) { "Choose another user's account, not your own." }
-        val conversationId = java.util.UUID.randomUUID().toString()
-        FacehubBackend.client.from("conversations").insert(
-            NewConversationDto(
-                id = conversationId,
-                createdBy = currentUserId,
-                isGroup = false,
-                title = null
-            )
-        )
-        FacehubBackend.client.from("conversation_members").insert(
-            listOf(
-                NewConversationMemberDto(conversationId, currentUserId),
-                NewConversationMemberDto(conversationId, recipient)
-            )
-        )
-        return conversationId
+        require(recipient != currentUserId) { "Choose another account, not your own." }
+
+        // A single database transaction creates both memberships and reuses an
+        // existing direct conversation, making rapid taps and retries idempotent.
+        return FacehubBackend.client.postgrest
+            .rpc("create_direct_conversation", CreateDirectConversationParams(recipient))
+            .decodeAs<String>()
     }
 
     suspend fun loadConversations(): List<ConversationDto> =
