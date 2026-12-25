@@ -159,6 +159,8 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
 @Composable
 private fun MainSocialApp(onLogout: () -> Unit) {
     var selected by remember { mutableStateOf(Tab.Feed) }
+    var viewedProfileId by remember { mutableStateOf<String?>(null) }
+    val myUserId = FacehubBackend.client.auth.currentUserOrNull()?.id.orEmpty()
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -191,17 +193,22 @@ private fun MainSocialApp(onLogout: () -> Unit) {
             }
         }
     ) { padding ->
-        when (selected) {
-            Tab.Feed -> FeedScreen(Modifier.padding(padding))
-            Tab.Channels -> ChannelsScreen(Modifier.padding(padding))
-            Tab.Messages -> MessagesScreen(Modifier.padding(padding))
-            Tab.Menu -> MenuScreen(Modifier.padding(padding), onLogout)
+        when {
+            viewedProfileId != null -> ProfileScreen(
+                profileId = viewedProfileId!!,
+                onBack = { viewedProfileId = null },
+                onOpenProfile = { viewedProfileId = it }
+            )
+            selected == Tab.Feed -> FeedScreen(Modifier.padding(padding), onOpenProfile = { viewedProfileId = it })
+            selected == Tab.Channels -> ChannelsScreen(Modifier.padding(padding))
+            selected == Tab.Messages -> MessagesScreen(Modifier.padding(padding), onOpenProfile = { viewedProfileId = it })
+            else -> MenuScreen(Modifier.padding(padding), onLogout, onOpenProfile = { viewedProfileId = it })
         }
     }
 }
 
 @Composable
-private fun FeedScreen(modifier: Modifier = Modifier) {
+private fun FeedScreen(modifier: Modifier = Modifier, onOpenProfile: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var posts by remember { mutableStateOf<List<PostDto>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
@@ -259,7 +266,9 @@ private fun FeedScreen(modifier: Modifier = Modifier) {
             items(posts, key = { it.id }) { post ->
                 ElevatedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Facehub member · ${post.authorId.take(8)}", fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { onOpenProfile(post.authorId) }, contentPadding = PaddingValues(0.dp)) {
+                            Text("View author profile · ${post.authorId.take(8)}", fontWeight = FontWeight.Bold)
+                        }
                         Text(post.body)
                         Text(post.createdAt, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -359,7 +368,7 @@ private fun ChannelsScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MessagesScreen(modifier: Modifier = Modifier) {
+private fun MessagesScreen(modifier: Modifier = Modifier, onOpenProfile: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val messageListState = rememberLazyListState()
     var messages by remember { mutableStateOf<List<MessageDto>>(emptyList()) }
@@ -532,6 +541,8 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                     supportingContent = { Text("@${profile.username ?: "no_username"}") },
                     leadingContent = { Icon(Icons.Default.AccountCircle, null) },
                     trailingContent = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { onOpenProfile(profile.id) }) { Text("Profile") }
                         TextButton(
                             enabled = !busy,
                             onClick = {
@@ -552,6 +563,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                                 }
                             }
                         ) { Text("Message") }
+                        }
                     }
                 )
             }
@@ -733,6 +745,9 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                         shadowElevation = 1.dp
                     ) {
                         Column(Modifier.widthIn(max = 300.dp).padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            if (!mine) TextButton(onClick = { onOpenProfile(message.senderId) }, contentPadding = PaddingValues(0.dp)) {
+                                Text("View sender profile", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+                            }
                             if (!mine) Text("Member · ${message.senderId.take(8)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             Text(message.body, style = MaterialTheme.typography.bodyLarge)
                         }
@@ -750,7 +765,111 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MenuScreen(modifier: Modifier = Modifier, onLogout: () -> Unit) {
+private fun ProfileScreen(
+    profileId: String,
+    onBack: () -> Unit,
+    onOpenProfile: (String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val myId = FacehubBackend.client.auth.currentUserOrNull()?.id.orEmpty()
+    val isMine = profileId == myId
+    var profile by remember(profileId) { mutableStateOf<ProfileDto?>(null) }
+    var posts by remember(profileId) { mutableStateOf<List<PostDto>>(emptyList()) }
+    var loading by remember(profileId) { mutableStateOf(true) }
+    var editing by remember(profileId) { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var displayName by remember(profileId) { mutableStateOf("") }
+    var username by remember(profileId) { mutableStateOf("") }
+    var bio by remember(profileId) { mutableStateOf("") }
+    var feedback by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(profileId) {
+        try {
+            val loaded = withContext(Dispatchers.IO) { SocialRepository.loadProfile(profileId) }
+            profile = loaded
+            displayName = loaded?.displayName.orEmpty()
+            username = loaded?.username.orEmpty()
+            bio = loaded?.bio.orEmpty()
+            posts = withContext(Dispatchers.IO) { SocialRepository.loadPostsByAuthor(profileId) }
+            if (loaded == null) feedback = "This profile is not available."
+        } catch (e: Exception) {
+            feedback = FacehubErrors.message(e, "Could not load this profile.")
+        } finally { loading = false }
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+            Text("Profile", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            if (isMine && profile != null) {
+                TextButton(onClick = { editing = !editing; feedback = null }) {
+                    Icon(if (editing) Icons.Default.Close else Icons.Default.Edit, null)
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (editing) "Cancel" else "Edit")
+                }
+            }
+        }
+        if (loading) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else if (profile != null) {
+            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
+                    ElevatedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(76.dp)) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(profile?.displayName?.take(1)?.uppercase().orEmpty(), style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            if (editing) {
+                                OutlinedTextField(displayName, { displayName = it }, label = { Text("Display name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                OutlinedTextField(username, { username = it.lowercase().removePrefix("@") }, label = { Text("Username") }, prefix = { Text("@") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                OutlinedTextField(bio, { bio = it }, label = { Text("Bio") }, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 4)
+                                Button(
+                                    enabled = !saving && displayName.isNotBlank() && username.isNotBlank(),
+                                    onClick = {
+                                        saving = true
+                                        scope.launch {
+                                            try {
+                                                withContext(Dispatchers.IO) { SocialRepository.saveMyProfile(username, displayName, bio) }
+                                                profile = withContext(Dispatchers.IO) { SocialRepository.loadMyProfile() }
+                                                editing = false
+                                                feedback = "Profile saved successfully."
+                                            } catch (e: Exception) {
+                                                feedback = FacehubErrors.message(e, "Could not save your profile. Check whether the username is taken.")
+                                            } finally { saving = false }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text(if (saving) "Saving..." else "Save profile") }
+                            } else {
+                                Text(profile?.displayName.orEmpty(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                                Text("@${profile?.username?.ifBlank { "no_username" } ?: "no_username"}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                                Text(profile?.bio?.ifBlank { "No bio added yet." } ?: "No bio added yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("${posts.size} posts", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+                item { Text("Posts", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+                if (posts.isEmpty()) item { Text("No posts yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                items(posts, key = { it.id }) { post ->
+                    ElevatedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(post.body)
+                            Text(post.createdAt, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+        feedback?.let { Text(it, color = if (it.contains("saved")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
+    }
+}
+
+@Composable
+private fun MenuScreen(modifier: Modifier = Modifier, onLogout: () -> Unit, onOpenProfile: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -772,6 +891,9 @@ private fun MenuScreen(modifier: Modifier = Modifier, onLogout: () -> Unit) {
         }, leadingContent = { Icon(Icons.Default.Badge, null) })
         }
         Text("Share your username so people can find you in Facehub.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick = { onOpenProfile(currentUserId) }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Person, null); Spacer(Modifier.width(8.dp)); Text("Open my profile")
+        }
         Text("Your username", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         OutlinedTextField(
             value = username,
