@@ -16,6 +16,25 @@ class UpdateIntegrityTest {
     }
 
     @Test
+    fun acceptsOnlyDirectHttpsFacehubReleaseApkUrls() {
+        assertTrue(isTrustedFacehubReleaseApkUrl(
+            "https://github.com/cedgroup-bot/Facehub-v2/releases/download/v1.0.3/facehub-release.apk"
+        ))
+        assertFalse(isTrustedFacehubReleaseApkUrl(
+            "http://github.com/cedgroup-bot/Facehub-v2/releases/download/v1.0.3/facehub-release.apk"
+        ))
+        assertFalse(isTrustedFacehubReleaseApkUrl(
+            "https://evil.example/cedgroup-bot/Facehub-v2/releases/download/v1.0.3/facehub-release.apk"
+        ))
+        assertFalse(isTrustedFacehubReleaseApkUrl(
+            "https://github.com/cedgroup-bot/Facehub-v2/releases/download/v1.0.3/facehub-release.apk?redirect=evil"
+        ))
+        assertFalse(isTrustedFacehubReleaseApkUrl(
+            "https://github.com/cedgroup-bot/Facehub-v2/releases/v1.0.3/facehub-release.apk"
+        ))
+    }
+
+    @Test
     fun computesKnownSha256Digest() {
         assertEquals(
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
