@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -57,7 +58,7 @@ fun AppUpdateChecker() {
             }
         }
         result.onSuccess { remote ->
-            val current = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+            val current = PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
             if (remote.versionCode > current) update = remote
         }.onFailure { error = it.message ?: "Could not check for updates." }
     }
