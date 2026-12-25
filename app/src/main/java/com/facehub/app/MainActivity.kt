@@ -20,6 +20,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.postgresChangeFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -386,22 +389,45 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    // Poll only the conversation currently on screen. This provides reliable
-    // cross-device updates without an unfiltered messages query or a realtime
-    // subscription that may outlive the selected conversation.
+    // Subscribe only to INSERT events for the selected conversation. Keep a
+    // slower database refresh as a recovery path if a websocket drops events.
     LaunchedEffect(conversationId) {
         if (conversationId.isBlank()) return@LaunchedEffect
-        while (true) {
-            delay(4_000)
-            try {
+        val selectedConversation = conversationId
+        val channel = FacehubBackend.client.channel("messages-$selectedConversation")
+        val changes = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
+            table = "messages"
+            filter = "conversation_id=eq.$selectedConversation"
+        }
+        val fallback = launch {
+            while (true) {
+                delay(30_000)
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        SocialRepository.loadMessages(selectedConversation)
+                    }
+                }.onSuccess {
+                    messages = it
+                    error = null
+                }.onFailure {
+                    error = FacehubErrors.message(it, "Connection interrupted. Facehub will retry automatically.")
+                }
+            }
+        }
+        try {
+            channel.subscribe()
+            changes.collect {
                 val latest = withContext(Dispatchers.IO) {
-                    SocialRepository.loadMessages(conversationId)
+                    SocialRepository.loadMessages(selectedConversation)
                 }
                 messages = latest
                 error = null
-            } catch (e: Exception) {
-                error = FacehubErrors.message(e, "Connection interrupted. Facehub will retry automatically.")
             }
+        } catch (e: Exception) {
+            error = FacehubErrors.message(e, "Live updates disconnected. Facehub will keep checking for messages.")
+        } finally {
+            fallback.cancel()
+            runCatching { channel.unsubscribe() }
         }
     }
 
