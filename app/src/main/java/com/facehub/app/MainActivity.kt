@@ -287,7 +287,7 @@ private fun ChannelsScreen(modifier: Modifier = Modifier) {
     }
     LaunchedEffect(Unit) { reload() }
 
-    Column(modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
+    Column(modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp)) {
         Text("Explore communities", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
         Text("Find your people and join the conversation.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
@@ -385,7 +385,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    Column(modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
+    Column(modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp)) {
         Text("Your conversations", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
         Text("Stay close to the people who matter.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
@@ -418,7 +418,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
             }
         ) { Text(if (busy) "Searching..." else "Find user") }
         foundProfile?.let { profile ->
-            ElevatedCard(Modifier.fillMaxWidth()) {
+            ElevatedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)) {
                 ListItem(
                     headlineContent = { Text(profile.displayName, fontWeight = FontWeight.SemiBold) },
                     supportingContent = { Text("@${profile.username ?: "no_username"}") },
@@ -511,8 +511,8 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
         if (!loading && messages.isEmpty()) Text("No messages yet. Messages appear here when you're a member of a conversation.")
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(messages, key = { it.id }) { message ->
-                ElevatedCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
+                ElevatedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp)) {
+                    Column(Modifier.padding(16.dp)) {
                         Text("Conversation ${message.conversationId.take(8)} · ${message.senderId.take(8)}", style = MaterialTheme.typography.labelSmall)
                         Text(message.body)
                     }
@@ -542,12 +542,14 @@ private fun MenuScreen(modifier: Modifier = Modifier, onLogout: () -> Unit) {
             .onFailure { error = FacehubErrors.message(it, "Could not load your profile.") }
         profileLoading = false
     }
-    Column(modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Your space", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
         Text("Manage your profile and app preferences.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ListItem(headlineContent = { Text("Your Facehub user ID") }, supportingContent = {
+        ElevatedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+        ListItem(headlineContent = { Text("Your Facehub user ID", fontWeight = FontWeight.Bold) }, supportingContent = {
             SelectionContainer { Text(currentUserId) }
         }, leadingContent = { Icon(Icons.Default.Badge, null) })
+        }
         Text("Share your username so people can find you in Facehub.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("Your username", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         OutlinedTextField(
@@ -572,8 +574,13 @@ private fun MenuScreen(modifier: Modifier = Modifier, onLogout: () -> Unit) {
                 }
             }
         ) { Text(if (busy) "Saving..." else "Save username") }
-        ListItem(headlineContent = { Text("Profile") }, leadingContent = { Icon(Icons.Default.Person, null) })
-        ListItem(headlineContent = { Text("Settings") }, leadingContent = { Icon(Icons.Default.Settings, null) })
+        ElevatedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+            Column {
+                ListItem(headlineContent = { Text("Profile") }, leadingContent = { Icon(Icons.Default.Person, null) })
+                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                ListItem(headlineContent = { Text("Settings") }, leadingContent = { Icon(Icons.Default.Settings, null) })
+            }
+        }
         AppUpdateChecker()
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         HorizontalDivider()
