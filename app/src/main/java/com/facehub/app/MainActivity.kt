@@ -371,13 +371,26 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
     var error by remember { mutableStateOf<String?>(null) }
 
     fun reload() {
+        // Capture the selection before launching IO so a fast conversation
+        // switch cannot apply an older response to the newly selected chat.
+        val requestedConversation = conversationId
         scope.launch {
             loading = true
             try {
-                messages = withContext(Dispatchers.IO) { SocialRepository.loadMessages(conversationId) }
-                error = null
-            } catch (e: Exception) { error = FacehubErrors.message(e, "Could not load messages.") }
-            finally { loading = false }
+                val latest = withContext(Dispatchers.IO) {
+                    SocialRepository.loadMessages(requestedConversation)
+                }
+                if (conversationId == requestedConversation) {
+                    messages = latest
+                    error = null
+                }
+            } catch (e: Exception) {
+                if (conversationId == requestedConversation) {
+                    error = FacehubErrors.message(e, "Could not load messages.")
+                }
+            } finally {
+                if (conversationId == requestedConversation) loading = false
+            }
         }
     }
     LaunchedEffect(Unit) {
