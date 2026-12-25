@@ -188,15 +188,16 @@ fun AppUpdateChecker() {
     }
 
     OutlinedButton(
-        enabled = !checking,
+        enabled = !checking && !downloading,
         onClick = {
+            if (checking || downloading) return@OutlinedButton
             error = null
             update = null
             downloadedFile = null
             downloadId = null
             checkRequested = true
         }
-    ) { Text(if (checking) "Checking for updates…" else "Check for updates") }
+    ) { Text(if (checking) "Checking for updates…" else if (downloading) "Downloading update…" else "Check for updates") }
     error?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant) }
 
     update?.let { available ->
@@ -221,9 +222,12 @@ fun AppUpdateChecker() {
                                 .setDescription("Downloading Facehub ${available.versionName}")
                                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                                 .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "facehub-update.apk")
+                            downloading = true
                             downloadId = (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
                             error = null
                         } catch (e: Exception) {
+                            downloading = false
+                            downloadId = null
                             error = FacehubErrors.message(e, "Android couldn't start the update download. Check your connection and storage.")
                         }
                     }
