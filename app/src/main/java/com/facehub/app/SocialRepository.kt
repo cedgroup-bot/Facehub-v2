@@ -220,7 +220,7 @@ object SocialRepository {
             "Display name must contain 1–60 characters."
         }
         require(normalizedBio.length <= 300) { "Bio can be up to 300 characters." }
-        FacehubBackend.client.from("profiles").insert(
+        FacehubBackend.client.postgrest["profiles"].insert(
             ProfileUpsertDto(userId(), normalized, name, normalizedBio),
             upsert = true,
             onConflict = "id"
