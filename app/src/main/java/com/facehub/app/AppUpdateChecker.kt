@@ -21,11 +21,13 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 private data class FacehubUpdate(
     val versionCode: Long,
     val versionName: String,
     val apkUrl: String,
+    val sha256: String,
     val notes: String,
     val mandatory: Boolean
 )
@@ -67,10 +69,14 @@ fun AppUpdateChecker() {
                     val versionCode = json.getLong("versionCode")
                     val versionName = json.getString("versionName").trim()
                     val apkUrl = json.getString("apkUrl").trim()
+                    val sha256 = json.getString("sha256").trim().lowercase()
                     val apkUri = Uri.parse(apkUrl)
                     val apkPath = apkUri.path.orEmpty()
                     val validReleasePath = apkPath.startsWith("/cedgroup-bot/Facehub-v2/releases/") &&
                         apkPath.endsWith(".apk", ignoreCase = true)
+                    if (!sha256.matches(Regex("^[a-f0-9]{64}$"))) {
+                        throw java.io.IOException("The update package checksum is missing or invalid.")
+                    }
                     if (versionCode <= 0L) throw java.io.IOException("The update version code is invalid.")
                     if (versionName.isBlank() || versionName.length > 40) {
                         throw java.io.IOException("The update version name is invalid.")
@@ -84,6 +90,7 @@ fun AppUpdateChecker() {
                         versionCode = versionCode,
                         versionName = versionName,
                         apkUrl = apkUri.toString(),
+                        sha256 = sha256,
                         notes = json.optString("releaseNotes", "Performance and stability improvements.").take(1200),
                         mandatory = json.optBoolean("mandatory", false)
                     )
@@ -127,7 +134,19 @@ fun AppUpdateChecker() {
                 } else DownloadManager.STATUS_FAILED
             } finally { cursor?.close() }
             if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                downloadedFile = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "facehub-update.apk")
+                val file = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "facehub-update.apk")
+                val expectedHash = update?.sha256
+                val actualHash = if (file.isFile && file.length() > 0L) {
+                    withContext(Dispatchers.IO) { calculateSha256(file) }
+                } else null
+                if (expectedHash == null || actualHash == null || !actualHash.equals(expectedHash, ignoreCase = true)) {
+                    file.delete()
+                    downloadedFile = null
+                    error = "The downloaded update failed its integrity check. The file was deleted; please try again."
+                    downloadId = null
+                } else {
+                    downloadedFile = file
+                }
                 downloading = false
                 break
             }
@@ -218,5 +237,21 @@ fun AppUpdateChecker() {
                 }
             }
         )
+    }
+}
+
+
+private fun calculateSha256(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().buffered().use { input ->
+        val buffer = ByteArray(8192)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    return digest.digest().joinToString("") { byte ->
+        "%02x".format(byte.toInt() and 0xff)
     }
 }
