@@ -1,6 +1,11 @@
 package com.facehub.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -60,11 +65,22 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
     }
 
     Column(
-        Modifier.fillMaxSize().padding(24.dp),
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFFEAF0FF), Color(0xFFF8FAFF), Color.White)))
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 32.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Text("Facehub", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(20.dp))
+        Surface(color = Color(0xFF3157D5), shape = MaterialTheme.shapes.large, shadowElevation = 10.dp) {
+            Text("F", modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("FACEHUB", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.ExtraBold)
+        Text("Your people. Your space.", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+        Text("A better place to connect, share and belong.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.height(24.dp))
         Text(
             when (mode) {
                 AuthMode.SIGN_IN -> "Welcome back"
