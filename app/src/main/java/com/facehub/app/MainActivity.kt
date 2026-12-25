@@ -55,6 +55,7 @@ private fun FacehubApp() {
             !signedIn -> FacehubAuthScreen { signedIn = true }
             else -> MainSocialApp { signedIn = false }
         }
+        AppUpdateChecker()
     }
 }
 
