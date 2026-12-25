@@ -535,17 +535,25 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
             OutlinedTextField(
                 value = draft, onValueChange = { draft = it },
                 placeholder = { Text("Write a message...") },
-                modifier = Modifier.weight(1f), maxLines = 3, shape = RoundedCornerShape(22.dp)
+                modifier = Modifier.weight(1f), maxLines = 3, shape = RoundedCornerShape(22.dp),
+                enabled = !busy
             )
             IconButton(
                 enabled = !busy && conversationId.isNotBlank() && draft.isNotBlank(),
                 onClick = {
+                    val conversationToSendTo = conversationId
+                    val messageToSend = draft.trim()
+                    if (messageToSend.isBlank()) return@IconButton
                     busy = true
                     scope.launch {
                         try {
-                            withContext(Dispatchers.IO) { SocialRepository.sendMessage(conversationId, draft.trim()) }
+                            withContext(Dispatchers.IO) {
+                                SocialRepository.sendMessage(conversationToSendTo, messageToSend)
+                            }
                             draft = ""
-                            messages = withContext(Dispatchers.IO) { SocialRepository.loadMessages(conversationId) }
+                            messages = withContext(Dispatchers.IO) {
+                                SocialRepository.loadMessages(conversationToSendTo)
+                            }
                         } catch (e: Exception) { error = FacehubErrors.message(e, "Could not send message. Check that you belong to this conversation.") }
                         finally { busy = false }
                     }
