@@ -72,8 +72,11 @@ data class ProfileDto(
 )
 
 @Serializable
-data class ProfileUsernameDto(
-    val username: String
+data class ProfileUpsertDto(
+    val id: String,
+    val username: String,
+    @SerialName("display_name") val displayName: String,
+    val bio: String
 )
 
 @Serializable
@@ -173,19 +176,74 @@ object SocialRepository {
         }.decodeList<ProfileDto>().firstOrNull()
     }
 
-    suspend fun loadMyProfile(): ProfileDto? =
-        FacehubBackend.client.from("profiles").select {
-            filter { filter("id", FilterOperator.EQ, userId()) }
-        }.decodeList<ProfileDto>().firstOrNull()
+    suspend fun loadMyProfile(): ProfileDto? = loadProfile(userId())
 
-    suspend fun updateMyUsername(username: String) {
+    suspend fun ensureMyProfile(): ProfileDto {
+        val existing = loadMyProfile()
+        if (existing != null) return existing
+        val currentId = userId()
+        val emailName = FacehubBackend.client.auth.currentUserOrNull()?.email
+            ?.substringBefore("@")?.replace(Regex("[^A-Za-z0-9 ]"), " ")
+            ?.trim()?.take(60).orEmpty()
+        val initialName = emailName.ifBlank { "Facehub member" }
+        val initialUsername = "member_${currentId.replace("-", "").take(8)}"
+        saveMyProfile(initialUsername, initialName, "")
+        return loadMyProfile() ?: error("Your profile could not be created. Please try again.")
+    }
+
+    suspend fun loadProfile(profileId: String): ProfileDto? {
+        val normalizedId = try {
+            java.util.UUID.fromString(profileId.trim()).toString()
+        } catch (_: IllegalArgumentException) {
+            throw IllegalArgumentException("This profile link is invalid.")
+        }
+        return FacehubBackend.client.from("profiles").select {
+            filter { filter("id", FilterOperator.EQ, normalizedId) }
+        }.decodeList<ProfileDto>().firstOrNull()
+    }
+
+    suspend fun loadPostsByAuthor(profileId: String): List<PostDto> {
+        val normalizedId = java.util.UUID.fromString(profileId.trim()).toString()
+        return FacehubBackend.client.from("posts").select {
+            filter { filter("author_id", FilterOperator.EQ, normalizedId) }
+        }.decodeList<PostDto>()
+    }
+
+    suspend fun saveMyProfile(username: String, displayName: String, bio: String) {
         val normalized = username.trim().removePrefix("@").lowercase()
+        val name = displayName.trim()
+        val normalizedBio = bio.trim()
         require(normalized.matches(Regex("[a-z0-9_]{3,24}"))) {
             "Username must be 3–24 characters: letters, numbers, or underscores."
         }
-        FacehubBackend.client.from("profiles").update(ProfileUsernameDto(normalized)) {
-            filter { filter("id", FilterOperator.EQ, userId()) }
+        require(name.isNotBlank() && name.length <= 60) {
+            "Display name must contain 1–60 characters."
         }
+        require(normalizedBio.length <= 300) { "Bio can be up to 300 characters." }
+        val existing = loadMyProfile()
+        if (existing == null) {
+            FacehubBackend.client.from("profiles").insert(
+                ProfileUpsertDto(userId(), normalized, name, normalizedBio)
+            )
+        } else {
+            FacehubBackend.client.postgrest["profiles"].update({
+                set("username", normalized)
+                set("display_name", name)
+                set("bio", normalizedBio)
+            }) {
+                filter { filter("id", FilterOperator.EQ, userId()) }
+            }
+        }
+    }
+
+    suspend fun updateMyUsername(username: String) {
+        val current = loadMyProfile()
+        saveMyProfile(
+            username = username,
+            displayName = current?.displayName
+                ?: FacehubBackend.client.auth.currentUserOrNull()?.email?.substringBefore("@").orEmpty(),
+            bio = current?.bio.orEmpty()
+        )
     }
 
     suspend fun createDirectConversation(recipientUserId: String): String {
