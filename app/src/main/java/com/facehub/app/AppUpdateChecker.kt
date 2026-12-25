@@ -137,7 +137,7 @@ fun AppUpdateChecker() {
                 val file = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "facehub-update.apk")
                 val expectedHash = update?.sha256
                 val actualHash = if (file.isFile && file.length() > 0L) {
-                    withContext(Dispatchers.IO) { calculateSha256(file) }
+                    withContext(Dispatchers.IO) { ApkChecksum.sha256(file) }
                 } else null
                 if (expectedHash == null || actualHash == null || !actualHash.equals(expectedHash, ignoreCase = true)) {
                     file.delete()
@@ -241,17 +241,19 @@ fun AppUpdateChecker() {
 }
 
 
-private fun calculateSha256(file: File): String {
-    val digest = MessageDigest.getInstance("SHA-256")
-    file.inputStream().buffered().use { input ->
-        val buffer = ByteArray(8192)
-        while (true) {
-            val count = input.read(buffer)
-            if (count < 0) break
-            digest.update(buffer, 0, count)
+internal object ApkChecksum {
+    fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
         }
-    }
-    return digest.digest().joinToString("") { byte ->
-        "%02x".format(byte.toInt() and 0xff)
+        return digest.digest().joinToString("") { byte ->
+            "%02x".format(byte.toInt() and 0xff)
+        }
     }
 }
