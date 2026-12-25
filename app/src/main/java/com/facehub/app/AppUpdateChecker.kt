@@ -92,16 +92,11 @@ fun AppUpdateChecker() {
                     val apkUrl = json.getString("apkUrl").trim()
                     val apkSha256 = json.optString("sha256").trim().lowercase().takeIf { it.isNotEmpty() }
                     val apkUri = Uri.parse(apkUrl)
-                    val apkPath = apkUri.path.orEmpty()
-                    val validReleasePath = apkPath.startsWith("/cedgroup-bot/Facehub-v2/releases/") &&
-                        apkPath.endsWith(".apk", ignoreCase = true)
                     if (versionCode <= 0L) throw java.io.IOException("The update version code is invalid.")
                     if (versionName.isBlank() || versionName.length > 40) {
                         throw java.io.IOException("The update version name is invalid.")
                     }
-                    if (apkUri.scheme != "https" || apkUri.host != "github.com" ||
-                        apkUri.userInfo != null || !validReleasePath
-                    ) {
+                    if (!isTrustedFacehubReleaseApkUrl(apkUrl)) {
                         throw java.io.IOException("The update link is not a trusted Facehub release URL.")
                     }
                     FacehubUpdate(
