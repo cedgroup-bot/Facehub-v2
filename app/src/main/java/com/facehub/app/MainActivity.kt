@@ -52,10 +52,11 @@ private fun FacehubApp() {
     }
     MaterialTheme(
         colorScheme = lightColorScheme(
-            primary = Color(0xFF3157D5), onPrimary = Color.White,
-            secondary = Color(0xFF6277B8), background = Color(0xFFF5F7FC),
-            surface = Color.White, surfaceVariant = Color(0xFFEEF1F8),
-            onSurface = Color(0xFF17213A), onSurfaceVariant = Color(0xFF66718A)
+            primary = Color(0xFF3457E5), onPrimary = Color.White,
+            secondary = Color(0xFF7186D9), background = Color(0xFFF4F6FC),
+            surface = Color.White, surfaceVariant = Color(0xFFE9EDFA),
+            onSurface = Color(0xFF121A33), onSurfaceVariant = Color(0xFF68738F),
+            primaryContainer = Color(0xFFE5EAFE), onPrimaryContainer = Color(0xFF1E347F)
         ),
         shapes = Shapes(
             extraSmall = RoundedCornerShape(10.dp), small = RoundedCornerShape(14.dp),
@@ -172,7 +173,7 @@ private fun MainSocialApp(onLogout: () -> Unit) {
             )
         },
         bottomBar = {
-            NavigationBar(containerColor = Color.White, tonalElevation = 8.dp) {
+            NavigationBar(containerColor = Color.White, tonalElevation = 0.dp, windowInsets = WindowInsets.navigationBars, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                 Tab.entries.forEach { tab ->
                     val icon = when (tab) {
                         Tab.Feed -> Icons.Default.Home
@@ -180,7 +181,7 @@ private fun MainSocialApp(onLogout: () -> Unit) {
                         Tab.Messages -> Icons.Default.Chat
                         Tab.Menu -> Icons.Default.Menu
                     }
-                    NavigationBarItem(selected == tab, { selected = tab }, { Icon(icon, tab.label) }, label = { Text(tab.label) })
+                    NavigationBarItem(selected == tab, { selected = tab }, { Icon(icon, tab.label) }, label = { Text(tab.label, fontWeight = if (selected == tab) FontWeight.Bold else FontWeight.Medium) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Color.White, indicatorColor = MaterialTheme.colorScheme.primary, selectedTextColor = MaterialTheme.colorScheme.primary, unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant, unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant))
                 }
             }
         }
@@ -216,12 +217,14 @@ private fun FeedScreen(modifier: Modifier = Modifier) {
     }
     LaunchedEffect(Unit) { reload() }
 
-    Column(modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
+    Column(modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp)) {
         Text("Good to see you", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
         Text("Here’s what’s happening in your community.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(16.dp))
         Text("Your feed", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
+        ElevatedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)) {
+        Column(Modifier.padding(14.dp)) {
         OutlinedTextField(
             value = draft, onValueChange = { draft = it },
             label = { Text("What's happening?") },
@@ -241,14 +244,16 @@ private fun FeedScreen(modifier: Modifier = Modifier) {
                     finally { busy = false }
                 }
             }
-        ) { Text(if (busy) "Publishing..." else "Publish") }
+        ) { Text(if (busy) "Publishing..." else "Share post") }
+        }
+        }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (loading) CircularProgressIndicator(Modifier.padding(12.dp))
         if (!loading && posts.isEmpty()) Text("No posts yet. Be the first to share something!")
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(posts, key = { it.id }) { post ->
-                ElevatedCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ElevatedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Facehub member · ${post.authorId.take(8)}", fontWeight = FontWeight.Bold)
                         Text(post.body)
                         Text(post.createdAt, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
