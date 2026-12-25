@@ -397,7 +397,6 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
         val channel = FacehubBackend.client.channel("messages-$selectedConversation")
         val changes = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
             table = "messages"
-            filter = "conversation_id=eq.$selectedConversation"
         }
         val fallback = launch {
             while (true) {
