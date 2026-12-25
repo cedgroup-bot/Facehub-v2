@@ -475,46 +475,73 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            conversation.title ?: "Direct chat · ${conversation.id.take(8)}",
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (conversationId == conversation.id) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+                        ) {
+                            Text(
+                                conversation.title ?: "Direct chat · ${conversation.id.take(8)}",
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                                color = if (conversationId == conversation.id) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                fontWeight = if (conversationId == conversation.id) FontWeight.Bold else FontWeight.Medium
+                            )
+                        }
                     }
                 }
             }
         }
-        OutlinedTextField(
-            value = conversationId, onValueChange = { conversationId = it },
-            label = { Text("Conversation ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true
-        )
-        OutlinedTextField(
-            value = draft, onValueChange = { draft = it },
-            label = { Text("Write a message") }, modifier = Modifier.fillMaxWidth(), maxLines = 3
-        )
-        Button(
-            enabled = !busy && conversationId.isNotBlank() && draft.isNotBlank(),
-            modifier = Modifier.align(Alignment.End),
-            onClick = {
-                busy = true
-                scope.launch {
-                    try {
-                        withContext(Dispatchers.IO) { SocialRepository.sendMessage(conversationId, draft) }
-                        draft = ""
-                        reload()
-                    } catch (e: Exception) { error = FacehubErrors.message(e, "Could not send message. Check that you belong to this conversation.") }
-                    finally { busy = false }
+        if (conversationId.isNotBlank()) {
+            Text("Active conversation", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            Text("Choose a conversation above to start messaging.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = draft, onValueChange = { draft = it },
+                placeholder = { Text("Write a message...") },
+                modifier = Modifier.weight(1f), maxLines = 3, shape = RoundedCornerShape(22.dp)
+            )
+            IconButton(
+                enabled = !busy && conversationId.isNotBlank() && draft.isNotBlank(),
+                onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { SocialRepository.sendMessage(conversationId, draft.trim()) }
+                            draft = ""
+                            messages = withContext(Dispatchers.IO) { SocialRepository.loadMessages(conversationId) }
+                        } catch (e: Exception) { error = FacehubErrors.message(e, "Could not send message. Check that you belong to this conversation.") }
+                        finally { busy = false }
+                    }
                 }
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                else Icon(Icons.Default.Send, contentDescription = "Send message", tint = if (conversationId.isNotBlank() && draft.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        ) { Text(if (busy) "Sending..." else "Send") }
+        }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (loading) CircularProgressIndicator(Modifier.padding(12.dp))
         if (!loading && messages.isEmpty()) Text("No messages yet. Messages appear here when you're a member of a conversation.")
+        val myUserId = FacehubBackend.client.auth.currentUserOrNull()?.id.orEmpty()
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(messages, key = { it.id }) { message ->
-                ElevatedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp)) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("Conversation ${message.conversationId.take(8)} · ${message.senderId.take(8)}", style = MaterialTheme.typography.labelSmall)
-                        Text(message.body)
+                val mine = message.senderId == myUserId
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+                    Surface(
+                        color = if (mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                        contentColor = if (mine) Color.White else MaterialTheme.colorScheme.onSurface,
+                        shape = RoundedCornerShape(
+                            topStart = 18.dp, topEnd = 18.dp,
+                            bottomEnd = if (mine) 5.dp else 18.dp,
+                            bottomStart = if (mine) 18.dp else 5.dp
+                        ),
+                        shadowElevation = 1.dp
+                    ) {
+                        Column(Modifier.widthIn(max = 300.dp).padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            if (!mine) Text("Member · ${message.senderId.take(8)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            Text(message.body, style = MaterialTheme.typography.bodyLarge)
+                        }
                     }
                 }
             }
