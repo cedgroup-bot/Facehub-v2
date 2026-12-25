@@ -43,9 +43,11 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle :app:assembleRelease
+      - name: Name release APK
+        run: cp app/build/outputs/apk/release/app-release.apk facehub-release.apk
       - name: Publish APK to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: app/build/outputs/apk/release/app-release.apk
+          files: facehub-release.apk
           name: Facehub ${{ github.ref_name }}
           fail_on_unmatched_files: true
