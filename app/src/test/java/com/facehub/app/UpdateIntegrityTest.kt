@@ -32,6 +32,12 @@ class UpdateIntegrityTest {
         assertFalse(isTrustedFacehubReleaseApkUrl(
             "https://github.com/cedgroup-bot/Facehub-v2/releases/v1.0.3/facehub-release.apk"
         ))
+        assertFalse(isTrustedFacehubReleaseApkUrl(
+            "https://github.com/cedgroup-bot/Facehub-v2/releases/download/v1.0.3/facehub-releaseXapk"
+        ))
+        assertFalse(isTrustedFacehubReleaseApkUrl(
+            "https://user@github.com/cedgroup-bot/Facehub-v2/releases/download/v1.0.3/facehub-release.apk"
+        ))
     }
 
     @Test
