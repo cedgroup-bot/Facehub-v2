@@ -390,8 +390,10 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                     SocialRepository.loadMessages(requestedConversation)
                 }
                 if (conversationId == requestedConversation) {
-                    messages = latest
-                    hasOlderMessages = latest.size == SocialRepository.MESSAGE_PAGE_SIZE
+                    // A refresh may race with older-page loading or a live insert.
+                    // Merge by message ID so already-loaded history is never discarded.
+                    mergeMessages(latest)
+                    hasOlderMessages = hasOlderMessages || latest.size == SocialRepository.MESSAGE_PAGE_SIZE
                     error = null
                 }
             } catch (e: Exception) {
@@ -563,9 +565,11 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                                         hasOlderMessages = selectedMessages.size == SocialRepository.MESSAGE_PAGE_SIZE
                                     }
                                 } catch (e: Exception) {
-                                    error = FacehubErrors.message(e, "Could not load this conversation.")
+                                    if (conversationId == conversation.id) {
+                                        error = FacehubErrors.message(e, "Could not load this conversation.")
+                                    }
                                 } finally {
-                                    loading = false
+                                    if (conversationId == conversation.id) loading = false
                                 }
                             }
                         },
