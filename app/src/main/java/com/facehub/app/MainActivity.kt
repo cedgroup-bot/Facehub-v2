@@ -205,6 +205,8 @@ private fun FeedScreen(modifier: Modifier = Modifier) {
     var posts by remember { mutableStateOf<List<PostDto>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
+    var loadingOlder by remember { mutableStateOf(false) }
+    var hasOlderMessages by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -382,6 +384,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                 }
                 if (conversationId == requestedConversation) {
                     messages = latest
+                    hasOlderMessages = latest.size == SocialRepository.MESSAGE_PAGE_SIZE
                     error = null
                 }
             } catch (e: Exception) {
@@ -420,6 +423,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                     }
                 }.onSuccess {
                     messages = it
+                    hasOlderMessages = it.size == SocialRepository.MESSAGE_PAGE_SIZE
                     error = null
                 }.onFailure {
                     error = FacehubErrors.message(it, "Connection interrupted. Facehub will retry automatically.")
@@ -539,6 +543,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                             scope.launch {
                                 try {
                                     messages = withContext(Dispatchers.IO) { SocialRepository.loadMessages(conversation.id) }
+                                    hasOlderMessages = messages.size == SocialRepository.MESSAGE_PAGE_SIZE
                                 } catch (e: Exception) {
                                     error = FacehubErrors.message(e, "Could not load this conversation.")
                                 } finally {
@@ -592,6 +597,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                             messages = withContext(Dispatchers.IO) {
                                 SocialRepository.loadMessages(conversationToSendTo)
                             }
+                            hasOlderMessages = messages.size == SocialRepository.MESSAGE_PAGE_SIZE
                         } catch (e: Exception) { error = FacehubErrors.message(e, "Could not send message. Check that you belong to this conversation.") }
                         finally { busy = false }
                     }
@@ -605,6 +611,38 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
         if (loading) CircularProgressIndicator(Modifier.padding(12.dp))
         if (!loading && messages.isEmpty()) Text("No messages yet. Messages appear here when you're a member of a conversation.")
         val myUserId = FacehubBackend.client.auth.currentUserOrNull()?.id.orEmpty()
+        if (hasOlderMessages && conversationId.isNotBlank()) {
+            TextButton(
+                enabled = !loadingOlder && !loading,
+                onClick = {
+                    val requestedConversation = conversationId
+                    loadingOlder = true
+                    scope.launch {
+                        try {
+                            val older = withContext(Dispatchers.IO) {
+                                SocialRepository.loadMessages(
+                                    requestedConversation,
+                                    offset = messages.size
+                                )
+                            }
+                            if (conversationId == requestedConversation) {
+                                messages = older + messages
+                                hasOlderMessages = older.size == SocialRepository.MESSAGE_PAGE_SIZE
+                            }
+                        } catch (e: Exception) {
+                            if (conversationId == requestedConversation) {
+                                error = FacehubErrors.message(e, "Could not load older messages.")
+                            }
+                        } finally {
+                            loadingOlder = false
+                        }
+                    }
+                }
+            ) {
+                if (loadingOlder) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                else Text("Load older messages")
+            }
+        }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(messages, key = { it.id }) { message ->
                 val mine = message.senderId == myUserId
