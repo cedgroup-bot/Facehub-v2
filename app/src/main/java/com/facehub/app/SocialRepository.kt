@@ -95,16 +95,37 @@ data class NewMessageDto(
 )
 
 object SocialRepository {
+    private const val MAX_POST_LENGTH = 5000
+    private const val MAX_MESSAGE_LENGTH = 5000
+    private const val MAX_CHANNEL_NAME_LENGTH = 80
+    private const val MAX_CHANNEL_DESCRIPTION_LENGTH = 500
+
     private fun userId(): String =
         FacehubBackend.client.auth.currentUserOrNull()?.id
             ?: error("Your session has expired. Please sign in again.")
+
+    private fun validatedBody(body: String, itemName: String, maxLength: Int): String {
+        val normalized = body.trim()
+        require(normalized.isNotEmpty()) { "Enter $itemName before sending." }
+        require(normalized.length <= maxLength) {
+            "$itemName can be up to $maxLength characters."
+        }
+        return normalized
+    }
+
+    fun normalizeConversationId(conversationId: String): String =
+        try {
+            java.util.UUID.fromString(conversationId.trim()).toString()
+        } catch (_: IllegalArgumentException) {
+            throw IllegalArgumentException("Choose a valid conversation before loading or sending messages.")
+        }
 
     suspend fun loadFeed(): List<PostDto> =
         FacehubBackend.client.from("posts").select().decodeList<PostDto>()
 
     suspend fun createPost(body: String) {
         FacehubBackend.client.from("posts").insert(
-            NewPostDto(authorId = userId(), body = body.trim())
+            NewPostDto(authorId = userId(), body = validatedBody(body, "a post", MAX_POST_LENGTH))
         )
     }
 
@@ -112,21 +133,33 @@ object SocialRepository {
         FacehubBackend.client.from("channels").select().decodeList<ChannelDto>()
 
     suspend fun createChannel(name: String, description: String) {
-        require(name.trim().isNotEmpty()) { "Enter a channel name." }
-        require(name.trim().length <= 80) { "Channel names can be up to 80 characters." }
+        val normalizedName = name.trim()
+        val normalizedDescription = description.trim()
+        require(normalizedName.isNotEmpty()) { "Enter a channel name." }
+        require(normalizedName.length <= MAX_CHANNEL_NAME_LENGTH) {
+            "Channel names can be up to $MAX_CHANNEL_NAME_LENGTH characters."
+        }
+        require(normalizedDescription.length <= MAX_CHANNEL_DESCRIPTION_LENGTH) {
+            "Channel descriptions can be up to $MAX_CHANNEL_DESCRIPTION_LENGTH characters."
+        }
         FacehubBackend.client.from("channels").insert(
             NewChannelDto(
                 ownerId = userId(),
-                name = name.trim(),
-                description = description.trim(),
+                name = normalizedName,
+                description = normalizedDescription,
                 isPublic = true
             )
         )
     }
 
     suspend fun joinChannel(channelId: String) {
+        val normalizedId = try {
+            java.util.UUID.fromString(channelId.trim()).toString()
+        } catch (_: IllegalArgumentException) {
+            throw IllegalArgumentException("This channel link is invalid. Refresh the channel list and try again.")
+        }
         FacehubBackend.client.from("channel_members").insert(
-            ChannelMembershipDto(channelId = channelId, userId = userId())
+            ChannelMembershipDto(channelId = normalizedId, userId = userId())
         )
     }
 
@@ -157,8 +190,12 @@ object SocialRepository {
 
     suspend fun createDirectConversation(recipientUserId: String): String {
         val currentUserId = userId()
-        val recipient = java.util.UUID.fromString(recipientUserId.trim()).toString()
-        require(recipient != currentUserId) { "Choose another user's ID, not your own." }
+        val recipient = try {
+            java.util.UUID.fromString(recipientUserId.trim()).toString()
+        } catch (_: IllegalArgumentException) {
+            throw IllegalArgumentException("That member ID is invalid. Find the person by username and try again.")
+        }
+        require(recipient != currentUserId) { "Choose another user's account, not your own." }
         val conversationId = java.util.UUID.randomUUID().toString()
         FacehubBackend.client.from("conversations").insert(
             NewConversationDto(
@@ -180,23 +217,25 @@ object SocialRepository {
     suspend fun loadConversations(): List<ConversationDto> =
         FacehubBackend.client.from("conversations").select().decodeList<ConversationDto>()
 
+    /**
+     * Never issue an unfiltered messages query. An empty selection means that
+     * no conversation is open, not that the UI should load every conversation.
+     */
     suspend fun loadMessages(conversationId: String? = null): List<MessageDto> {
-        val query = FacehubBackend.client.from("messages")
-        return if (conversationId.isNullOrBlank()) {
-            query.select().decodeList<MessageDto>()
-        } else {
-            query.select {
-                filter { filter("conversation_id", FilterOperator.EQ, conversationId) }
-            }.decodeList<MessageDto>()
-        }
+        if (conversationId.isNullOrBlank()) return emptyList()
+        val normalizedId = normalizeConversationId(conversationId)
+        return FacehubBackend.client.from("messages").select {
+            filter { filter("conversation_id", FilterOperator.EQ, normalizedId) }
+        }.decodeList<MessageDto>()
     }
 
     suspend fun sendMessage(conversationId: String, body: String) {
+        val normalizedId = normalizeConversationId(conversationId)
         FacehubBackend.client.from("messages").insert(
             NewMessageDto(
-                conversationId = conversationId.trim(),
+                conversationId = normalizedId,
                 senderId = userId(),
-                body = body.trim()
+                body = validatedBody(body, "a message", MAX_MESSAGE_LENGTH)
             )
         )
     }
