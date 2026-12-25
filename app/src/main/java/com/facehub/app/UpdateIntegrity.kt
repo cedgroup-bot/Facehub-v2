@@ -61,6 +61,6 @@ internal fun isTrustedFacehubReleaseApkUrl(value: String): Boolean = runCatching
         uri.port == -1 &&
         uri.rawQuery == null &&
         uri.rawFragment == null &&
-        Regex("^/cedgroup-bot/Facehub-v2/releases/download/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\\\\.apk$", RegexOption.IGNORE_CASE)
+        Regex("^/cedgroup-bot/Facehub-v2/releases/download/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\\.apk$", RegexOption.IGNORE_CASE)
             .matches(uri.rawPath ?: "")
 }.getOrDefault(false)
