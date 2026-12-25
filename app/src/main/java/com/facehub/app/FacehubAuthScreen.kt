@@ -11,6 +11,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
@@ -110,7 +112,21 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
             }
         }
         if (mode == AuthMode.VERIFY_SIGN_UP || mode == AuthMode.VERIFY_RECOVERY) {
-            OutlinedTextField(code, { code = it.filter(Char::isDigit).take(6) }, label = { Text("6-digit email code") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Text(
+                "We sent a 6-digit code to $email",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = code,
+                onValueChange = { code = it.filter(Char::isDigit).take(6); message = null },
+                label = { Text("Verification code") },
+                supportingText = { Text("${code.length}/6 digits") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
             Spacer(Modifier.height(10.dp))
         }
         if (mode == AuthMode.VERIFY_RECOVERY) {
@@ -234,7 +250,28 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
                 TextButton(onClick = { mode = AuthMode.SIGN_UP; message = null }, modifier = Modifier.fillMaxWidth()) { Text("Create a new account") }
             }
             AuthMode.SIGN_UP, AuthMode.VERIFY_SIGN_UP, AuthMode.FORGOT, AuthMode.VERIFY_RECOVERY -> {
-                TextButton(onClick = { mode = AuthMode.SIGN_IN; message = null; code = ""; confirmPassword = ""; confirmNewPassword = ""; resendCooldown = 0 }, modifier = Modifier.fillMaxWidth()) { Text("Back to sign in") }
+                if (mode == AuthMode.VERIFY_SIGN_UP || mode == AuthMode.VERIFY_RECOVERY) {
+                    TextButton(
+                        onClick = {
+                            mode = if (mode == AuthMode.VERIFY_SIGN_UP) AuthMode.SIGN_UP else AuthMode.FORGOT
+                            code = ""
+                            message = null
+                            resendCooldown = 0
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Change email address") }
+                }
+                TextButton(
+                    onClick = {
+                        mode = AuthMode.SIGN_IN
+                        message = null
+                        code = ""
+                        confirmPassword = ""
+                        confirmNewPassword = ""
+                        resendCooldown = 0
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Back to sign in") }
             }
         }
     }
