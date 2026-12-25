@@ -205,8 +205,6 @@ private fun FeedScreen(modifier: Modifier = Modifier) {
     var posts by remember { mutableStateOf<List<PostDto>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
-    var loadingOlder by remember { mutableStateOf(false) }
-    var hasOlderMessages by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -369,6 +367,8 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
     var foundProfile by remember { mutableStateOf<ProfileDto?>(null) }
     var draft by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
+    var loadingOlder by remember { mutableStateOf(false) }
+    var hasOlderMessages by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
