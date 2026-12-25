@@ -69,19 +69,19 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
 
     Column(
         Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFFDDE7FF), Color(0xFFF1F4FF), Color(0xFFE7EDFF))))
+            .background(Color(0xFFF0F2F5))
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 32.dp),
+            .padding(horizontal = 24.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.Center
     ) {
         Spacer(Modifier.height(20.dp))
-        Surface(color = Color(0xFF3157D5), shape = RoundedCornerShape(22.dp), shadowElevation = 18.dp, tonalElevation = 8.dp) {
+        Surface(color = Color(0xFF1877F2), shape = RoundedCornerShape(10.dp), shadowElevation = 0.dp, tonalElevation = 0.dp) {
             Text("F", modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                 color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
         }
         Spacer(Modifier.height(18.dp))
         Text("FACEHUB", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.ExtraBold)
-        Text("Your people. Your space.", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = Color(0xFF172B68))
+        Text("Your people. Your space.", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = Color(0xFF1C1E21))
         Text("A better place to connect, share and belong.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.height(24.dp))
         Text(
