@@ -785,7 +785,9 @@ private fun ProfileScreen(
 
     LaunchedEffect(profileId) {
         try {
-            val loaded = withContext(Dispatchers.IO) { SocialRepository.loadProfile(profileId) }
+            val loaded = withContext(Dispatchers.IO) {
+                if (isMine) SocialRepository.ensureMyProfile() else SocialRepository.loadProfile(profileId)
+            }
             profile = loaded
             displayName = loaded?.displayName.orEmpty()
             username = loaded?.username.orEmpty()
