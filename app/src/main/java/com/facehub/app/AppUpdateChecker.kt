@@ -47,10 +47,24 @@ fun AppUpdateChecker() {
     // DownloadManager survives activity/process recreation; its ID must survive too.
     LaunchedEffect(Unit) {
         val savedId = updatePrefs.getLong("active_download_id", -1L)
+        val savedHash = updatePrefs.getString("expected_sha256", null)
+        val file = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "facehub-update.apk")
         if (savedId > 0L) {
             downloadId = savedId
-            checkRequested = true
+            downloading = true
+        } else if (savedHash != null && file.isFile && file.length() > 0L) {
+            val actualHash = withContext(Dispatchers.IO) {
+                runCatching { ApkChecksum.sha256(file) }.getOrNull()
+            }
+            if (actualHash != null && actualHash.equals(savedHash, ignoreCase = true)) {
+                downloadedFile = file
+            } else {
+                file.delete()
+                updatePrefs.edit().remove("expected_sha256").apply()
+                error = "A previously downloaded update failed its integrity check and was deleted."
+            }
         }
+        checkRequested = true
     }
 
     LaunchedEffect(checkRequested) {
