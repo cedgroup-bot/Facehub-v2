@@ -59,16 +59,16 @@ private fun FacehubApp() {
     }
     MaterialTheme(
         colorScheme = lightColorScheme(
-            primary = Color(0xFF294FE8), onPrimary = Color.White,
-            secondary = Color(0xFF718BEE), background = Color(0xFFF1F4FF),
-            surface = Color(0xFFFEFEFF), surfaceVariant = Color(0xFFE6EBFF),
-            onSurface = Color(0xFF121A33), onSurfaceVariant = Color(0xFF68738F),
-            primaryContainer = Color(0xFFE5EAFE), onPrimaryContainer = Color(0xFF1E347F)
+            primary = Color(0xFF1877F2), onPrimary = Color.White,
+            secondary = Color(0xFF42B72A), background = Color(0xFFF0F2F5),
+            surface = Color.White, surfaceVariant = Color(0xFFE4E6EB),
+            onSurface = Color(0xFF1C1E21), onSurfaceVariant = Color(0xFF65676B),
+            primaryContainer = Color(0xFFE7F3FF), onPrimaryContainer = Color(0xFF0866FF)
         ),
         shapes = Shapes(
-            extraSmall = RoundedCornerShape(10.dp), small = RoundedCornerShape(14.dp),
-            medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(26.dp),
-            extraLarge = RoundedCornerShape(32.dp)
+            extraSmall = RoundedCornerShape(4.dp), small = RoundedCornerShape(8.dp),
+            medium = RoundedCornerShape(12.dp), large = RoundedCornerShape(16.dp),
+            extraLarge = RoundedCornerShape(12.dp)
         )
     ) {
         when {
@@ -164,7 +164,7 @@ private fun MainSocialApp(onLogout: () -> Unit) {
     var viewedProfileId by remember { mutableStateOf<String?>(null) }
     val myUserId = FacehubBackend.client.auth.currentUserOrNull()?.id.orEmpty()
     Scaffold(
-        containerColor = Color.Transparent,
+        containerColor = Color(0xFFF0F2F5),
         topBar = {
             TopAppBar(
                 title = {
@@ -182,7 +182,7 @@ private fun MainSocialApp(onLogout: () -> Unit) {
             )
         },
         bottomBar = {
-            NavigationBar(containerColor = Color(0xFFFDFEFF), tonalElevation = 8.dp, windowInsets = WindowInsets.navigationBars, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+            NavigationBar(containerColor = Color(0xFFFDFEFF), tonalElevation = 0.dp, windowInsets = WindowInsets.navigationBars, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                 Tab.entries.forEach { tab ->
                     val icon = when (tab) {
                         Tab.Feed -> Icons.Default.Home
@@ -231,13 +231,13 @@ private fun FeedScreen(modifier: Modifier = Modifier, onOpenProfile: (String) ->
     }
     LaunchedEffect(Unit) { reload() }
 
-    Column(modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFF0F4FF), Color(0xFFFAFBFF), Color(0xFFF2F5FF)))).padding(horizontal = 20.dp, vertical = 18.dp)) {
+    Column(modifier.fillMaxSize().background(Color(0xFFF0F2F5)).padding(horizontal = 20.dp, vertical = 18.dp)) {
         Text("Good to see you", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
         Text("Here’s what’s happening in your community.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(16.dp))
         Text("Your feed", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
-        ElevatedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), elevation = CardDefaults.elevatedCardElevation(defaultElevation = 7.dp)) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
         Column(Modifier.padding(14.dp)) {
         OutlinedTextField(
             value = draft, onValueChange = { draft = it },
@@ -266,7 +266,7 @@ private fun FeedScreen(modifier: Modifier = Modifier, onOpenProfile: (String) ->
         if (!loading && posts.isEmpty()) Text("No posts yet. Be the first to share something!")
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(posts, key = { it.id }) { post ->
-                ElevatedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp), elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)) {
+                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         ProfileLink(post.authorId, onOpenProfile)
                         Text(post.body)
@@ -535,7 +535,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier, onOpenProfile: (String
             }
         ) { Text(if (busy) "Searching..." else "Find user") }
         foundProfile?.let { profile ->
-            ElevatedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)) {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
                 ListItem(
                     headlineContent = { Text(profile.displayName, fontWeight = FontWeight.SemiBold) },
                     supportingContent = { Text("@${profile.username ?: "no_username"}") },
@@ -637,7 +637,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier, onOpenProfile: (String
             OutlinedTextField(
                 value = draft, onValueChange = { draft = it },
                 placeholder = { Text("Write a message...") },
-                modifier = Modifier.weight(1f), maxLines = 3, shape = RoundedCornerShape(22.dp),
+                modifier = Modifier.weight(1f), maxLines = 3, shape = RoundedCornerShape(12.dp),
                 enabled = !busy
             )
             IconButton(
@@ -742,7 +742,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier, onOpenProfile: (String
                             bottomEnd = if (mine) 5.dp else 18.dp,
                             bottomStart = if (mine) 18.dp else 5.dp
                         ),
-                        shadowElevation = 5.dp
+                        shadowElevation = 0.dp
                     ) {
                         Column(Modifier.widthIn(max = 300.dp).padding(horizontal = 14.dp, vertical = 10.dp)) {
                             if (!mine) ProfileLink(message.senderId, onOpenProfile)
@@ -814,7 +814,7 @@ private fun ProfileScreen(
         } finally { loading = false }
     }
 
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFF0F4FF), Color(0xFFFAFBFF), Color(0xFFF2F5FF)))).padding(horizontal = 20.dp, vertical = 14.dp)) {
+    Column(Modifier.fillMaxSize().background(Color(0xFFF0F2F5)).padding(horizontal = 20.dp, vertical = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
             Text("Profile", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -832,9 +832,9 @@ private fun ProfileScreen(
         } else if (profile != null) {
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
-                    ElevatedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(76.dp)) {
+                            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(76.dp)) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(profile?.displayName?.take(1)?.uppercase().orEmpty(), style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
                                 }
@@ -872,7 +872,7 @@ private fun ProfileScreen(
                 item { Text("Posts", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
                 if (posts.isEmpty()) item { Text("No posts yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(posts, key = { it.id }) { post ->
-                    ElevatedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(post.body)
                             Text(post.createdAt, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -902,7 +902,7 @@ private fun MenuScreen(modifier: Modifier = Modifier, onLogout: () -> Unit, onOp
     Column(modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Your space", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
         Text("Manage your profile and app preferences.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ElevatedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
         ListItem(headlineContent = { Text("Your Facehub user ID", fontWeight = FontWeight.Bold) }, supportingContent = {
             SelectionContainer { Text(currentUserId) }
         }, leadingContent = { Icon(Icons.Default.Badge, null) })
@@ -934,7 +934,7 @@ private fun MenuScreen(modifier: Modifier = Modifier, onLogout: () -> Unit, onOp
                 }
             }
         ) { Text(if (busy) "Saving..." else "Save username") }
-        ElevatedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
             Column {
                 ListItem(headlineContent = { Text("Profile") }, leadingContent = { Icon(Icons.Default.Person, null) })
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
