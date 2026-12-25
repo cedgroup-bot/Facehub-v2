@@ -447,17 +447,29 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
         }
         try {
             channel.subscribe()
-            changes.collect {
-                val latest = withContext(Dispatchers.IO) {
-                    SocialRepository.loadMessages(selectedConversation)
-                }
-                if (conversationId == selectedConversation) {
-                    mergeMessages(latest)
-                    error = null
+            changes.collect { action ->
+                // The current Kotlin Realtime API does not support the filter
+                // configuration used by this app. Ignore inserts from other chats
+                // before issuing any PostgREST request.
+                val eventConversationId = action.record["conversation_id"]?.toString()?.trim('"')
+                if (eventConversationId == selectedConversation &&
+                    conversationId == selectedConversation
+                ) {
+                    // Coalesce rapid inserts into one newest-page refresh.
+                    delay(150)
+                    val latest = withContext(Dispatchers.IO) {
+                        SocialRepository.loadMessages(selectedConversation)
+                    }
+                    if (conversationId == selectedConversation) {
+                        mergeMessages(latest)
+                        error = null
+                    }
                 }
             }
         } catch (e: Exception) {
-            error = FacehubErrors.message(e, "Live updates disconnected. Facehub will keep checking for messages.")
+            if (conversationId == selectedConversation) {
+                error = FacehubErrors.message(e, "Live updates disconnected. Facehub will keep checking for messages.")
+            }
         } finally {
             fallback.cancel()
             runCatching { channel.unsubscribe() }
