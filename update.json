@@ -1,0 +1,7 @@
+{
+  "versionCode": 2,
+  "versionName": "1.0.1",
+  "apkUrl": "https://github.com/cedgroup-bot/Facehub-v2/releases/latest/download/facehub-release.apk",
+  "releaseNotes": "Facehub in-app update system and stability improvements.",
+  "mandatory": false
+}
