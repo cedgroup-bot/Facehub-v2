@@ -55,7 +55,6 @@ private fun FacehubApp() {
             !signedIn -> FacehubAuthScreen { signedIn = true }
             else -> MainSocialApp { signedIn = false }
         }
-        AppUpdateChecker()
     }
 }
 
@@ -530,6 +529,7 @@ private fun MenuScreen(modifier: Modifier = Modifier, onLogout: () -> Unit) {
         ) { Text(if (busy) "Saving..." else "Save username") }
         ListItem(headlineContent = { Text("Profile") }, leadingContent = { Icon(Icons.Default.Person, null) })
         ListItem(headlineContent = { Text("Settings") }, leadingContent = { Icon(Icons.Default.Settings, null) })
+        AppUpdateChecker()
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         HorizontalDivider()
         Button(
