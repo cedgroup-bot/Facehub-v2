@@ -266,9 +266,7 @@ private fun FeedScreen(modifier: Modifier = Modifier, onOpenProfile: (String) ->
             items(posts, key = { it.id }) { post ->
                 ElevatedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TextButton(onClick = { onOpenProfile(post.authorId) }, contentPadding = PaddingValues(0.dp)) {
-                            Text("View author profile · ${post.authorId.take(8)}", fontWeight = FontWeight.Bold)
-                        }
+                        ProfileLink(post.authorId, onOpenProfile)
                         Text(post.body)
                         Text(post.createdAt, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -745,10 +743,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier, onOpenProfile: (String
                         shadowElevation = 1.dp
                     ) {
                         Column(Modifier.widthIn(max = 300.dp).padding(horizontal = 14.dp, vertical = 10.dp)) {
-                            if (!mine) TextButton(onClick = { onOpenProfile(message.senderId) }, contentPadding = PaddingValues(0.dp)) {
-                                Text("View sender profile", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-                            }
-                            if (!mine) Text("Member · ${message.senderId.take(8)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            if (!mine) ProfileLink(message.senderId, onOpenProfile)
                             Text(message.body, style = MaterialTheme.typography.bodyLarge)
                         }
                     }
@@ -761,6 +756,24 @@ private fun MessagesScreen(modifier: Modifier = Modifier, onOpenProfile: (String
             OutlinedButton(onClick = {}) { Icon(Icons.Default.Videocam, null); Text(" Video call") }
         }
         Text("Voice/video calling still needs an RTC provider.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun ProfileLink(profileId: String, onOpenProfile: (String) -> Unit) {
+    var profile by remember(profileId) { mutableStateOf<ProfileDto?>(null) }
+    LaunchedEffect(profileId) {
+        profile = runCatching {
+            withContext(Dispatchers.IO) { SocialRepository.loadProfile(profileId) }
+        }.getOrNull()
+    }
+    TextButton(onClick = { onOpenProfile(profileId) }, contentPadding = PaddingValues(0.dp)) {
+        Text(
+            profile?.let { if (it.username.isNullOrBlank()) it.displayName else "${it.displayName} · @${it.username}" }
+                ?: "Facehub member · ${profileId.take(8)}",
+            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.labelLarge
+        )
     }
 }
 
