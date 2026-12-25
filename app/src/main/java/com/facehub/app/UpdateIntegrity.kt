@@ -4,6 +4,7 @@ import java.io.File
 import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.Signature
+import java.security.interfaces.ECPublicKey
 import java.security.spec.X509EncodedKeySpec
 
 internal fun isValidSha256(value: String): Boolean =
@@ -35,7 +36,9 @@ internal fun verifyManifestSignature(
     val publicKeyBytes = decodeHex(publicKeyHex.trim())
     require(signatureBytes.isNotEmpty() && publicKeyBytes.isNotEmpty())
     val publicKey = KeyFactory.getInstance("EC")
-        .generatePublic(X509EncodedKeySpec(publicKeyBytes))
+        .generatePublic(X509EncodedKeySpec(publicKeyBytes)) as? ECPublicKey
+        ?: error("The pinned update key is not an EC public key")
+    require(publicKey.params.curve.field.fieldSize == 256)
     Signature.getInstance("SHA256withECDSA").run {
         initVerify(publicKey)
         update(manifestBytes)
