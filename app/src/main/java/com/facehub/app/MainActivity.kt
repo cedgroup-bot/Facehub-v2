@@ -422,6 +422,9 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
         val channel = FacehubBackend.client.channel("messages-$selectedConversation")
         val changes = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
             table = "messages"
+            // Filter at the Realtime server so other conversations do not
+            // trigger unnecessary history queries on this device.
+            filter = "conversation_id=eq.$selectedConversation"
         }
         val fallback = launch {
             while (true) {
