@@ -1,7 +1,7 @@
 {
-  "versionCode": 3,
-  "versionName": "1.0.2",
+  "versionCode": 4,
+  "versionName": "1.0.3",
   "apkUrl": "https://github.com/cedgroup-bot/Facehub-v2/releases/latest/download/facehub-release.apk",
-  "releaseNotes": "Facehub now includes in-app update checking and APK installation.",
+  "releaseNotes": "Premium Facehub interface, improved sign-in experience, and in-app update checking.",
   "mandatory": false
 }
