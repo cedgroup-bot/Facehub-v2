@@ -48,7 +48,7 @@ fun AppUpdateChecker() {
                 val latestCode = manifest.getInt("versionCode")
                 val currentCode = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
                 if (latestCode > currentCode) {
-                    downloadUrl = manifest.getString("downloadUrl")
+                    downloadUrl = manifest.getString("apkUrl")
                     message = "Facehub ${manifest.optString("versionName", "new version")} is available. Install the update?"
                 } else {
                     message = "Facehub is up to date."
