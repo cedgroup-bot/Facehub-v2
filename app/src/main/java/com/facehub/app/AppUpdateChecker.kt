@@ -42,6 +42,16 @@ fun AppUpdateChecker() {
     var downloadedFile by remember { mutableStateOf<File?>(null) }
     var checking by remember { mutableStateOf(false) }
     var checkRequested by remember { mutableStateOf(false) }
+    val updatePrefs = remember { context.getSharedPreferences("facehub_updater", Context.MODE_PRIVATE) }
+
+    // DownloadManager survives activity/process recreation; its ID must survive too.
+    LaunchedEffect(Unit) {
+        val savedId = updatePrefs.getLong("active_download_id", -1L)
+        if (savedId > 0L) {
+            downloadId = savedId
+            checkRequested = true
+        }
+    }
 
     LaunchedEffect(checkRequested) {
         if (!checkRequested) return@LaunchedEffect
@@ -130,7 +140,7 @@ fun AppUpdateChecker() {
             } finally { cursor?.close() }
             if (status == DownloadManager.STATUS_SUCCESSFUL) {
                 val file = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "facehub-update.apk")
-                val expectedHash = update?.sha256
+                val expectedHash = update?.sha256 ?: updatePrefs.getString("expected_sha256", null)
                 val actualHash = if (file.isFile && file.length() > 0L) {
                     withContext(Dispatchers.IO) { ApkChecksum.sha256(file) }
                 } else null
@@ -139,8 +149,11 @@ fun AppUpdateChecker() {
                     downloadedFile = null
                     error = "The downloaded update failed its integrity check. The file was deleted; please try again."
                     downloadId = null
+                    updatePrefs.edit().remove("active_download_id").remove("expected_sha256").apply()
                 } else {
                     downloadedFile = file
+                    downloadId = null
+                    updatePrefs.edit().remove("active_download_id").apply()
                 }
                 downloading = false
                 break
@@ -149,6 +162,8 @@ fun AppUpdateChecker() {
                 if (error == null) error = "The update download failed. Please try again."
                 downloading = false
                 downloadId = null
+                File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "facehub-update.apk").delete()
+                updatePrefs.edit().remove("active_download_id").remove("expected_sha256").apply()
                 break
             }
             delay(900)
@@ -157,9 +172,13 @@ fun AppUpdateChecker() {
 
     fun installDownloadedApk() {
         val file = downloadedFile ?: return
-        if (!file.exists() || !file.isFile || file.length() <= 0L) {
-            error = "The downloaded update is missing or empty. Download it again."
+        val expectedHash = update?.sha256 ?: updatePrefs.getString("expected_sha256", null)
+        val actualHash = runCatching { if (file.isFile && file.length() > 0L) ApkChecksum.sha256(file) else null }.getOrNull()
+        if (expectedHash == null || actualHash == null || !actualHash.equals(expectedHash, ignoreCase = true)) {
+            file.delete()
             downloadedFile = null
+            error = "The update file failed its final integrity check and was deleted. Download it again."
+            updatePrefs.edit().remove("expected_sha256").apply()
             return
         }
         if (android.os.Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
@@ -217,8 +236,11 @@ fun AppUpdateChecker() {
                                 .setDescription("Downloading Facehub ${available.versionName}")
                                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                                 .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "facehub-update.apk")
+                            val id = (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+                            updatePrefs.edit().putLong("active_download_id", id)
+                                .putString("expected_sha256", available.sha256).apply()
                             downloading = true
-                            downloadId = (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+                            downloadId = id
                             error = null
                         } catch (e: Exception) {
                             downloading = false
