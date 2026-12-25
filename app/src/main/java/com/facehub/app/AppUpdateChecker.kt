@@ -53,6 +53,16 @@ fun AppUpdateChecker() {
                 connection.readTimeout = 10000
                 connection.requestMethod = "GET"
                 try {
+                    val responseCode = connection.responseCode
+                    if (responseCode !in 200..299) {
+                        throw java.io.IOException(
+                            when (responseCode) {
+                                404 -> "Update information was not found (HTTP 404)."
+                                in 500..599 -> "Update service is temporarily unavailable (HTTP $responseCode)."
+                                else -> "Update service returned HTTP $responseCode."
+                            }
+                        )
+                    }
                     val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
                     FacehubUpdate(
                         versionCode = json.getLong("versionCode"),
@@ -70,7 +80,7 @@ fun AppUpdateChecker() {
             )
             if (remote.versionCode > current) update = remote
             else error = "You're using the latest version of Facehub."
-        }.onFailure { error = it.message ?: "Could not check for updates. Please try again." }
+        }.onFailure { error = FacehubErrors.message(it, "Could not check for updates. Please try again.") }
         checking = false
         checkRequested = false
     }
@@ -82,9 +92,23 @@ fun AppUpdateChecker() {
         while (true) {
             val cursor = manager.query(DownloadManager.Query().setFilterById(id))
             val status = try {
-                if (cursor != null && cursor.moveToFirst())
-                    cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                else DownloadManager.STATUS_FAILED
+                if (cursor != null && cursor.moveToFirst()) {
+                    val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                    if (status == DownloadManager.STATUS_FAILED) {
+                        val reasonIndex = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
+                        val reason = if (reasonIndex >= 0) cursor.getInt(reasonIndex) else DownloadManager.ERROR_UNKNOWN
+                        error = when (reason) {
+                            DownloadManager.ERROR_INSUFFICIENT_SPACE -> "Not enough storage to download the Facehub update. Free up space and try again."
+                            DownloadManager.ERROR_DEVICE_NOT_FOUND -> "Android couldn't access the download location. Check your device storage."
+                            DownloadManager.ERROR_HTTP_DATA_ERROR,
+                            DownloadManager.ERROR_UNHANDLED_HTTP_CODE -> "The update server returned an invalid download. Try again later."
+                            DownloadManager.ERROR_TOO_MANY_REDIRECTS -> "The update download was redirected too many times. Try again later."
+                            DownloadManager.ERROR_CANNOT_RESUME -> "The update download was interrupted. Start the download again."
+                            else -> "The Facehub update download failed (download error $reason). Check your connection and storage, then retry."
+                        }
+                    }
+                    status
+                } else DownloadManager.STATUS_FAILED
             } finally { cursor?.close() }
             if (status == DownloadManager.STATUS_SUCCESSFUL) {
                 downloadedFile = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "facehub-update.apk")
@@ -92,7 +116,7 @@ fun AppUpdateChecker() {
                 break
             }
             if (status == DownloadManager.STATUS_FAILED) {
-                error = "The update download failed. Please try again."
+                if (error == null) error = "The update download failed. Please try again."
                 downloading = false
                 downloadId = null
                 break
@@ -116,12 +140,16 @@ fun AppUpdateChecker() {
             error = "Allow installs from Facehub, return here, then tap Install update."
             return
         }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            error = FacehubErrors.message(e, "Android couldn't open the installer. Try downloading the update again.")
         }
-        context.startActivity(intent)
     }
 
     OutlinedButton(
