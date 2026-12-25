@@ -2,8 +2,10 @@ package com.facehub.app
 
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.rpc
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.postgrest.query.filter.FilterOperator
+import io.github.jan.supabase.postgrest.result.decodeAs
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
