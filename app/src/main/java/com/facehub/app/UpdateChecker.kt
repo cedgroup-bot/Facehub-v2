@@ -51,7 +51,7 @@ fun AppUpdateChecker() {
                     downloadUrl = manifest.getString("apkUrl")
                     message = "Facehub ${manifest.optString("versionName", "new version")} is available. Install the update?"
                 } else {
-                    message = "Facehub is up to date."
+                    message = null
                     downloadUrl = null
                 }
             } catch (e: Exception) {
