@@ -41,7 +41,7 @@ fun AppUpdateChecker() {
                     connection.readTimeout = 10000
                     connection.requestMethod = "GET"
                     try {
-                        if (connection.responseCode !in 200..299) error("Update server returned HTTP ${connection.responseCode}")
+                        if (connection.responseCode !in 200..299) kotlin.error("Update server returned HTTP ${connection.responseCode}")
                         JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
                     } finally { connection.disconnect() }
                 }
@@ -72,7 +72,7 @@ fun AppUpdateChecker() {
                     connection.readTimeout = 30000
                     connection.instanceFollowRedirects = true
                     try {
-                        if (connection.responseCode !in 200..299) error("APK download failed: HTTP ${connection.responseCode}")
+                        if (connection.responseCode !in 200..299) kotlin.error("APK download failed: HTTP ${connection.responseCode}")
                         val file = File(context.cacheDir, "facehub-update.apk")
                         connection.inputStream.use { input -> file.outputStream().use { output -> input.copyTo(output) } }
                         file
