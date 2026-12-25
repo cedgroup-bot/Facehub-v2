@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -360,6 +361,7 @@ private fun ChannelsScreen(modifier: Modifier = Modifier) {
 @Composable
 private fun MessagesScreen(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
+    val messageListState = rememberLazyListState()
     var messages by remember { mutableStateOf<List<MessageDto>>(emptyList()) }
     var conversations by remember { mutableStateOf<List<ConversationDto>>(emptyList()) }
     var conversationId by remember { mutableStateOf("") }
@@ -644,15 +646,27 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                     loadingOlder = true
                     scope.launch {
                         try {
+                            val oldestLoadedAt = messages.firstOrNull()?.createdAt
+                            if (oldestLoadedAt.isNullOrBlank()) {
+                                hasOlderMessages = false
+                                return@launch
+                            }
+                            val previousIndex = messageListState.firstVisibleItemIndex
+                            val previousOffset = messageListState.firstVisibleItemScrollOffset
                             val older = withContext(Dispatchers.IO) {
                                 SocialRepository.loadMessages(
                                     requestedConversation,
-                                    offset = messages.size
+                                    beforeCreatedAt = oldestLoadedAt
                                 )
                             }
                             if (conversationId == requestedConversation) {
-                                messages = older + messages
+                                val merged = (older + messages).distinctBy { it.id }
+                                    .sortedWith(compareBy<MessageDto> { it.createdAt }.thenBy { it.id })
+                                messages = merged
                                 hasOlderMessages = older.size == SocialRepository.MESSAGE_PAGE_SIZE
+                                if (older.isNotEmpty()) {
+                                    messageListState.scrollToItem(previousIndex + older.size, previousOffset)
+                                }
                             }
                         } catch (e: Exception) {
                             if (conversationId == requestedConversation) {
@@ -668,7 +682,7 @@ private fun MessagesScreen(modifier: Modifier = Modifier) {
                 else Text("Load older messages")
             }
         }
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(state = messageListState, modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(messages, key = { it.id }) { message ->
                 val mine = message.senderId == myUserId
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
