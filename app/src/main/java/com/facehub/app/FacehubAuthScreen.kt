@@ -71,11 +71,11 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
         Modifier.fillMaxSize()
             .background(Color(0xFFF0F2F5))
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 32.dp),
+            .padding(horizontal = 24.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.Center
     ) {
         Spacer(Modifier.height(20.dp))
-        Surface(color = Color(0xFF1877F2), shape = RoundedCornerShape(22.dp), shadowElevation = 0.dp, tonalElevation = 0.dp) {
+        Surface(color = Color(0xFF1877F2), shape = RoundedCornerShape(10.dp), shadowElevation = 0.dp, tonalElevation = 0.dp) {
             Text("F", modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                 color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
         }
