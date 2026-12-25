@@ -201,7 +201,7 @@ object SocialRepository {
         // existing direct conversation, making rapid taps and retries idempotent.
         return FacehubBackend.client.postgrest
             .rpc("create_direct_conversation", CreateDirectConversationParams(recipient))
-            .decodeSingle<String>()
+            .decodeAs<String>()
     }
 
     suspend fun loadConversations(): List<ConversationDto> =
