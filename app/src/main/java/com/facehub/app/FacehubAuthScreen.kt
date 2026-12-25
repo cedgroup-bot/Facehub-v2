@@ -57,7 +57,7 @@ fun FacehubAuthScreen(onAuthenticated: () -> Unit) {
                 withContext(Dispatchers.IO) { action() }
             } catch (e: Exception) {
                 isError = true
-                message = e.message ?: "Something went wrong. Please try again."
+                message = FacehubErrors.message(e, "Something went wrong. Please try again.")
             } finally {
                 busy = false
             }
