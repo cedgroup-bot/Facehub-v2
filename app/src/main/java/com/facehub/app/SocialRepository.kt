@@ -167,10 +167,7 @@ object SocialRepository {
     }
 
     suspend fun findProfileByUsername(username: String): ProfileDto? {
-        val normalized = username.trim().removePrefix("@").lowercase()
-        require(normalized.matches(Regex("[a-z0-9_]{3,24}"))) {
-            "Use a username with 3–24 letters, numbers, or underscores."
-        }
+        val normalized = ProfileValidation.normalizeLookupUsername(username)
         return FacehubBackend.client.from("profiles").select {
             filter { filter("username", FilterOperator.EQ, normalized) }
         }.decodeList<ProfileDto>().firstOrNull()
@@ -211,16 +208,10 @@ object SocialRepository {
     }
 
     suspend fun saveMyProfile(username: String, displayName: String, bio: String) {
-        val normalized = username.trim().removePrefix("@").lowercase()
-        val name = displayName.trim()
-        val normalizedBio = bio.trim()
-        require(normalized.matches(Regex("[a-z0-9_]{3,24}"))) {
-            "Username must be 3–24 characters: letters, numbers, or underscores."
-        }
-        require(name.isNotBlank() && name.length <= 60) {
-            "Display name must contain 1–60 characters."
-        }
-        require(normalizedBio.length <= 300) { "Bio can be up to 300 characters." }
+        val validated = ProfileValidation.validate(username, displayName, bio)
+        val normalized = validated.username
+        val name = validated.displayName
+        val normalizedBio = validated.bio
         val existing = loadMyProfile()
         if (existing == null) {
             FacehubBackend.client.from("profiles").insert(
