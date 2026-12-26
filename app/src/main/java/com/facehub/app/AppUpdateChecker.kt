@@ -26,6 +26,7 @@ private data class FacehubUpdate(
     val versionCode: Long,
     val versionName: String,
     val apkUrl: String,
+    val apkSha256: String?,
     val notes: String,
     val mandatory: Boolean
 )
@@ -67,6 +68,7 @@ fun AppUpdateChecker() {
                     val versionCode = json.getLong("versionCode")
                     val versionName = json.getString("versionName").trim()
                     val apkUrl = json.getString("apkUrl").trim()
+                    val apkSha256 = json.optString("sha256").trim().lowercase().takeIf { it.isNotEmpty() }
                     val apkUri = Uri.parse(apkUrl)
                     val apkPath = apkUri.path.orEmpty()
                     val validReleasePath = apkPath.startsWith("/cedgroup-bot/Facehub-v2/releases/") &&
@@ -84,6 +86,7 @@ fun AppUpdateChecker() {
                         versionCode = versionCode,
                         versionName = versionName,
                         apkUrl = apkUri.toString(),
+                        apkSha256 = apkSha256,
                         notes = json.optString("releaseNotes", "Performance and stability improvements.").take(1200),
                         mandatory = json.optBoolean("mandatory", false)
                     )
@@ -94,8 +97,15 @@ fun AppUpdateChecker() {
             val current = PackageInfoCompat.getLongVersionCode(
                 context.packageManager.getPackageInfo(context.packageName, 0)
             )
-            if (remote.versionCode > current) update = remote
-            else error = "You're using the latest version of Facehub."
+            if (remote.versionCode > current) {
+                if (remote.apkSha256 == null || !isValidSha256(remote.apkSha256)) {
+                    error = "A newer version is listed, but its APK SHA-256 digest is missing or invalid. Installation is blocked until release metadata is fixed."
+                } else {
+                    update = remote
+                }
+            } else {
+                error = "You're using the latest version of Facehub."
+            }
         }.onFailure { error = FacehubErrors.message(it, "Could not check for updates. Please try again.") }
         checking = false
         checkRequested = false
@@ -127,8 +137,19 @@ fun AppUpdateChecker() {
                 } else DownloadManager.STATUS_FAILED
             } finally { cursor?.close() }
             if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                downloadedFile = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "facehub-update.apk")
+                val file = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "facehub-update.apk")
+                val actualSha256 = withContext(Dispatchers.IO) {
+                    if (file.isFile && file.length() > 0L) sha256File(file) else null
+                }
+                if (actualSha256 == null || !actualSha256.equals(update?.apkSha256, ignoreCase = true)) {
+                    file.delete()
+                    downloadedFile = null
+                    error = "The downloaded APK failed its SHA-256 integrity check. The file was deleted and will not be installed."
+                } else {
+                    downloadedFile = file
+                }
                 downloading = false
+                downloadId = null
                 break
             }
             if (status == DownloadManager.STATUS_FAILED) {
