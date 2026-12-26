@@ -52,6 +52,8 @@ as $function$
 declare
   v_user_id uuid := auth.uid();
   v_conversation_id uuid;
+  v_first_user text;
+  v_second_user text;
 begin
   if v_user_id is null then
     raise exception 'You must be signed in to start a conversation.';
@@ -61,11 +63,16 @@ begin
     raise exception 'Choose another account, not your own.';
   end if;
 
+  if v_user_id::text < p_recipient_user_id::text then
+    v_first_user := v_user_id::text;
+    v_second_user := p_recipient_user_id::text;
+  else
+    v_first_user := p_recipient_user_id::text;
+    v_second_user := v_user_id::text;
+  end if;
+
   perform pg_catalog.pg_advisory_xact_lock(
-    pg_catalog.hashtextextended(
-      pg_catalog.least(v_user_id::text, p_recipient_user_id::text) || ':' ||
-      pg_catalog.greatest(v_user_id::text, p_recipient_user_id::text), 0
-    )
+    pg_catalog.hashtextextended(v_first_user || ':' || v_second_user, 0)
   );
 
   v_conversation_id := private.find_direct_conversation(v_user_id, p_recipient_user_id);
