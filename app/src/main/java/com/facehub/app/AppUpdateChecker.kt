@@ -16,6 +16,7 @@ import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -34,6 +35,7 @@ private data class FacehubUpdate(
 @Composable
 fun AppUpdateChecker() {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     var update by remember { mutableStateOf<FacehubUpdate?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var downloadId by remember { mutableStateOf<Long?>(null) }
@@ -64,22 +66,37 @@ fun AppUpdateChecker() {
                             }
                         )
                     }
-                    val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                    val manifestBytes = connection.inputStream.use { it.readBytes() }
+                    val signatureConnection = URL("https://raw.githubusercontent.com/cedgroup-bot/Facehub-v2/main/update.json.sig")
+                        .openConnection() as HttpURLConnection
+                    signatureConnection.connectTimeout = 10000
+                    signatureConnection.readTimeout = 10000
+                    signatureConnection.requestMethod = "GET"
+                    val signatureHex = try {
+                        if (signatureConnection.responseCode !in 200..299) {
+                            throw java.io.IOException("The update manifest signature is unavailable. Updates are blocked.")
+                        }
+                        signatureConnection.inputStream.bufferedReader(Charsets.US_ASCII).use { it.readText() }.trim()
+                    } finally { signatureConnection.disconnect() }
+                    if (!verifyManifestSignature(
+                            manifestBytes,
+                            signatureHex,
+                            BuildConfig.FACEHUB_UPDATE_PUBLIC_KEY_HEX
+                        )
+                    ) {
+                        throw java.io.IOException("The update manifest signature is invalid or the trusted verification key is not configured. Updates are blocked.")
+                    }
+                    val json = JSONObject(manifestBytes.toString(Charsets.UTF_8))
                     val versionCode = json.getLong("versionCode")
                     val versionName = json.getString("versionName").trim()
                     val apkUrl = json.getString("apkUrl").trim()
                     val apkSha256 = json.optString("sha256").trim().lowercase().takeIf { it.isNotEmpty() }
                     val apkUri = Uri.parse(apkUrl)
-                    val apkPath = apkUri.path.orEmpty()
-                    val validReleasePath = apkPath.startsWith("/cedgroup-bot/Facehub-v2/releases/") &&
-                        apkPath.endsWith(".apk", ignoreCase = true)
                     if (versionCode <= 0L) throw java.io.IOException("The update version code is invalid.")
                     if (versionName.isBlank() || versionName.length > 40) {
                         throw java.io.IOException("The update version name is invalid.")
                     }
-                    if (apkUri.scheme != "https" || apkUri.host != "github.com" ||
-                        apkUri.userInfo != null || !validReleasePath
-                    ) {
+                    if (!isTrustedFacehubReleaseApkUrl(apkUrl)) {
                         throw java.io.IOException("The update link is not a trusted Facehub release URL.")
                     }
                     FacehubUpdate(
@@ -162,11 +179,23 @@ fun AppUpdateChecker() {
         }
     }
 
-    fun installDownloadedApk() {
+    suspend fun installDownloadedApk() {
         val file = downloadedFile ?: return
         if (!file.exists() || !file.isFile || file.length() <= 0L) {
             error = "The downloaded update is missing or empty. Download it again."
             downloadedFile = null
+            return
+        }
+        val expectedSha256 = update?.apkSha256
+        val installTimeSha256 = withContext(Dispatchers.IO) {
+            if (file.isFile && file.length() > 0L) runCatching { sha256File(file) }.getOrNull() else null
+        }
+        if (expectedSha256 == null || installTimeSha256 == null ||
+            !installTimeSha256.equals(expectedSha256, ignoreCase = true)
+        ) {
+            withContext(Dispatchers.IO) { file.delete() }
+            downloadedFile = null
+            error = "The APK changed after download verification. The file was deleted and installation was blocked."
             return
         }
         if (android.os.Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
@@ -215,7 +244,7 @@ fun AppUpdateChecker() {
             },
             confirmButton = {
                 Button(onClick = {
-                    if (downloadedFile != null) installDownloadedApk()
+                    if (downloadedFile != null) coroutineScope.launch { installDownloadedApk() }
                     else if (!downloading && downloadId == null) {
                         try {
                             val request = DownloadManager.Request(Uri.parse(available.apkUrl))

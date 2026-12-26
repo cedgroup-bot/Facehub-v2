@@ -14,6 +14,7 @@ if (localPropertiesFile.exists()) {
 }
 val supabaseUrl = localProperties.getProperty("SUPABASE_URL", "")
 val supabasePublishableKey = localProperties.getProperty("SUPABASE_PUBLISHABLE_KEY", "")
+val updateManifestPublicKeyHex = localProperties.getProperty("FACEHUB_UPDATE_PUBLIC_KEY_HEX", System.getenv("FACEHUB_UPDATE_PUBLIC_KEY_HEX") ?: "")
 
 android {
     namespace = "com.facehub.app"
@@ -27,6 +28,7 @@ android {
         versionName = "1.0.3"
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
+        buildConfigField("String", "FACEHUB_UPDATE_PUBLIC_KEY_HEX", "\"$updateManifestPublicKeyHex\"")
     }
 
     signingConfigs {

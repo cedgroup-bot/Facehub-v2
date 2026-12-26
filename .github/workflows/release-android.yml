@@ -4,6 +4,8 @@ on:
   push:
     tags:
       - "v*"
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -15,6 +17,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Set up JDK
         uses: actions/setup-java@v4
         with:
@@ -30,37 +34,91 @@ jobs:
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_UQvPuVRhDL2CuEvwA1Qcww_QVTMhekV' }}
         run: |
           printf 'SUPABASE_URL=%s\nSUPABASE_PUBLISHABLE_KEY=%s\n' "$SUPABASE_URL" "$SUPABASE_PUBLISHABLE_KEY" > local.properties
-      - name: Decode Android signing key
+      - name: Validate release signing configuration
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_SIGNING_CERT_SHA256: ${{ secrets.ANDROID_SIGNING_CERT_SHA256 }}
+          UPDATE_MANIFEST_PRIVATE_KEY_PEM: ${{ secrets.UPDATE_MANIFEST_PRIVATE_KEY_PEM }}
         run: |
-          test -n "$ANDROID_KEYSTORE_BASE64" || (echo "::error::Missing repository secret: ANDROID_KEYSTORE_BASE64" && exit 1)
-          test -n "$ANDROID_KEYSTORE_PASSWORD" || (echo "::error::Missing repository secret: ANDROID_KEYSTORE_PASSWORD" && exit 1)
-          test -n "$ANDROID_KEY_ALIAS" || (echo "::error::Missing repository secret: ANDROID_KEY_ALIAS" && exit 1)
-          test -n "$ANDROID_KEY_PASSWORD" || (echo "::error::Missing repository secret: ANDROID_KEY_PASSWORD" && exit 1)
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD ANDROID_SIGNING_CERT_SHA256 UPDATE_MANIFEST_PRIVATE_KEY_PEM; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing repository secret: $name"
+              exit 1
+            fi
+          done
+          if ! [[ "$ANDROID_SIGNING_CERT_SHA256" =~ ^([A-Fa-f0-9]{64}|([A-Fa-f0-9]{2}:){31}[A-Fa-f0-9]{2})$ ]]; then
+            echo "::error::ANDROID_SIGNING_CERT_SHA256 must be a SHA-256 certificate fingerprint (64 hex characters, optionally colon-separated)."
+            exit 1
+          fi
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > facehub-release.jks
-          test -s facehub-release.jks || (echo "::error::Decoded keystore is empty" && exit 1)
+          test -s facehub-release.jks
           keytool -list -keystore facehub-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
-          echo "Signing keystore and alias validated."
-      - name: Build signed release APK
+          printf '%s\n' "$UPDATE_MANIFEST_PRIVATE_KEY_PEM" > update-manifest-private.pem
+          chmod 600 update-manifest-private.pem
+          openssl pkey -in update-manifest-private.pem -check -noout
+          openssl pkey -in update-manifest-private.pem -pubout -outform DER -out update-manifest-public.der
+          openssl pkey -pubin -inform DER -in update-manifest-public.der -text -noout | grep -q "ASN1 OID: prime256v1" || { echo "::error::Update manifest key must use ECDSA P-256 (prime256v1)."; exit 1; }
+          UPDATE_PUBLIC_KEY_HEX="$(xxd -p -c 100000 update-manifest-public.der | tr -d '\n')"
+          test -n "$UPDATE_PUBLIC_KEY_HEX"
+          echo "FACEHUB_UPDATE_PUBLIC_KEY_HEX=$UPDATE_PUBLIC_KEY_HEX" >> "$GITHUB_ENV"
+          printf 'SUPABASE_URL=%s\nSUPABASE_PUBLISHABLE_KEY=%s\nFACEHUB_UPDATE_PUBLIC_KEY_HEX=%s\n' "$SUPABASE_URL" "$SUPABASE_PUBLISHABLE_KEY" "$UPDATE_PUBLIC_KEY_HEX" > local.properties
+      - name: Validate release tag and build signed APK
         env:
           ANDROID_KEYSTORE_FILE: ${{ github.workspace }}/facehub-release.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: gradle :app:assembleRelease
-      - name: Verify signed release APK
+          ANDROID_SIGNING_CERT_SHA256: ${{ secrets.ANDROID_SIGNING_CERT_SHA256 }}
         run: |
-          test -s app/build/outputs/apk/release/app-release.apk || (echo "::error::Release APK was not generated" && exit 1)
-          $ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/apksigner verify --verbose app/build/outputs/apk/release/app-release.apk
+          set -euo pipefail
+          VERSION_NAME="$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
+          VERSION_CODE="$(sed -n 's/^[[:space:]]*versionCode = \([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -n 1)"
+          test -n "$VERSION_NAME" && test -n "$VERSION_CODE"
+          test "$GITHUB_REF_NAME" = "v$VERSION_NAME" || { echo "::error::Tag $GITHUB_REF_NAME does not match app version v$VERSION_NAME"; exit 1; }
+          gradle :app:assembleRelease
+          test -s app/build/outputs/apk/release/app-release.apk
+          APKSIGNER="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/apksigner"
+          "$APKSIGNER" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk | tee apksigner-verification.txt
+          ACTUAL_CERT_SHA256="$(sed -n 's/.*certificate SHA-256 digest: *//p' apksigner-verification.txt | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          EXPECTED_CERT_SHA256="$(printf '%s' "$ANDROID_SIGNING_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          test -n "$ACTUAL_CERT_SHA256"
+          test "$ACTUAL_CERT_SHA256" = "$EXPECTED_CERT_SHA256" || { echo "::error::APK signer certificate does not match pinned ANDROID_SIGNING_CERT_SHA256"; exit 1; }
           cp app/build/outputs/apk/release/app-release.apk facehub-release.apk
-          sha256sum facehub-release.apk
-      - name: Publish APK to GitHub Release
+          APK_SHA256="$(sha256sum facehub-release.apk | awk '{print $1}')"
+          APK_URL="https://github.com/cedgroup-bot/Facehub-v2/releases/download/$GITHUB_REF_NAME/facehub-release.apk"
+          jq -n --argjson versionCode "$VERSION_CODE" --arg versionName "$VERSION_NAME" --arg apkUrl "$APK_URL" --arg sha256 "$APK_SHA256" --arg releaseNotes "Facehub $VERSION_NAME release." --argjson mandatory false '{versionCode:$versionCode,versionName:$versionName,apkUrl:$apkUrl,sha256:$sha256,releaseNotes:$releaseNotes,mandatory:$mandatory}' > update.json
+          openssl dgst -sha256 -sign update-manifest-private.pem -out update.json.sig.der update.json
+          xxd -p -c 100000 update.json.sig.der | tr -d '\n' > update.json.sig
+          test -s update.json.sig
+          openssl dgst -sha256 -verify <(openssl pkey -in update-manifest-private.pem -pubout) -signature update.json.sig.der update.json
+      - name: Publish APK and signed update metadata
         uses: softprops/action-gh-release@v2
         with:
-          files: facehub-release.apk
+          files: |
+            facehub-release.apk
+            update.json
+            update.json.sig
           name: Facehub ${{ github.ref_name }}
           fail_on_unmatched_files: true
+      - name: Publish authenticated update feed to main
+        run: |
+          set -euo pipefail
+          cp update.json "$RUNNER_TEMP/facehub-update.json"
+          cp update.json.sig "$RUNNER_TEMP/facehub-update.json.sig"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout -B main origin/main
+          cp "$RUNNER_TEMP/facehub-update.json" update.json
+          cp "$RUNNER_TEMP/facehub-update.json.sig" update.json.sig
+          git add update.json update.json.sig
+          if git diff --cached --quiet; then
+            echo "The signed update feed already contains this release."
+          else
+            git commit -m "chore(release): publish signed update metadata for $GITHUB_REF_NAME"
+            git push origin HEAD:main
+          fi
